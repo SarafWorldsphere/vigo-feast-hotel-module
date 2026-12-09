@@ -33,6 +33,11 @@ class CategoryAvailabilityUpdateRequest(BaseModel):
     is_active: bool
 
 
+class CategoryAvailabilityResponse(CategoryResponse):
+    items_updated: int = 0
+    availability_status: str
+
+
 class MenuItemCreateRequest(BaseModel):
     category_id: UUID | None = None
     category_name: str | None = None

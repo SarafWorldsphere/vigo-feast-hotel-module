@@ -30,9 +30,13 @@ class Order(Base):
     )
 
     order_id = Column(
-        BigInteger().with_variant(Integer, "sqlite"),
+        UUID(as_uuid=True),
         primary_key=True,
-        autoincrement=True,
+        default=uuid.uuid4,
+    )
+    order_number = Column(
+        String(100),
+        nullable=True,
     )
 
     customer_id = Column(

@@ -33,7 +33,7 @@ class Refund(Base):
     )
 
     order_id = Column(
-        BigInteger,
+        UUID(as_uuid=True),
         ForeignKey("vgf_orders.order_id"),
         nullable=False,
         index=True,

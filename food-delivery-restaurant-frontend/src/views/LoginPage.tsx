@@ -12,8 +12,8 @@ export function LoginPage() {
   const [error, setError] = useState('');
 
   // Password form
-  const [identifier, setIdentifier] = useState('partner@vigofeast.com');
-  const [password, setPassword] = useState('Password@123');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
 
@@ -138,10 +138,6 @@ export function LoginPage() {
         setError(msg);
       }
     }
-  };
-
-  const handleForgotPassword = () => {
-    setAuthView('forgot-password');
   };
 
   const resetOtp = () => {
@@ -276,16 +272,6 @@ export function LoginPage() {
               </div>
 
               {error && <p className="text-xs text-red-500 animate-fade-in">{error}</p>}
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleForgotPassword}
-                  className="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline"
-                >
-                  Forgot Password?
-                </button>
-              </div>
 
               <button
                 onClick={handlePasswordLogin}

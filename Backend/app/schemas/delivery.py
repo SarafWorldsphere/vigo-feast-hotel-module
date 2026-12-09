@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, Union
+from uuid import UUID
 from pydantic import BaseModel
 
 from app.schemas.order import OrderResponse
@@ -26,7 +27,7 @@ class CustomerInfo(BaseModel):
 class AssignmentInfo(BaseModel):
     assignment_id: Optional[int] = None
     partner_id: Optional[int] = None
-    order_id: int
+    order_id: Union[UUID, str, int]
     assignment_status: Optional[str] = None
     assigned_at: Optional[datetime] = None
     accepted_at: Optional[datetime] = None
@@ -39,7 +40,7 @@ class AssignmentInfo(BaseModel):
 class DeliveryResponse(BaseModel):
     id: str
     short_id: str
-    order_id: int
+    order_id: Union[UUID, str, int]
     order_short_id: str
     stage: str
     order: OrderResponse
@@ -49,6 +50,13 @@ class DeliveryResponse(BaseModel):
     delivery_status: str
 
 
+DeliveryResponse.model_rebuild()
+
+
 class DeliveryListResponse(BaseModel):
     deliveries: List[DeliveryResponse] = []
     total: int = 0
+
+
+DeliveryListResponse.model_rebuild()
+

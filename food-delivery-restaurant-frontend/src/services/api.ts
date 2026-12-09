@@ -639,6 +639,28 @@ export async function apiDeleteCategory(
   );
 }
 
+export interface CategoryAvailabilityResponse extends CategoryResponse {
+  items_updated?: number;
+  availability_status?: MenuItemAvailability;
+}
+
+/**
+ * PATCH /api/v1/menu/categories/{category_id}/availability
+ * Toggles category visibility and updates availability of all items in that category in the DB.
+ */
+export async function apiUpdateCategoryAvailability(
+  categoryId: string,
+  isActive: boolean
+): Promise<CategoryAvailabilityResponse> {
+  return request<CategoryAvailabilityResponse>(
+    `/api/v1/menu/categories/${encodeURIComponent(categoryId)}/availability`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active: isActive }),
+    }
+  );
+}
+
 export type MenuImageContentType = 'image/jpeg' | 'image/png' | 'image/webp';
 
 export interface MenuImageUploadUrlRequest {
@@ -730,8 +752,7 @@ export async function uploadFileToPresignedUrl(
 
         reject(
           new Error(
-            `S3 upload failed (${xhr.status}): ${
-              xhr.responseText || xhr.statusText
+            `S3 upload failed (${xhr.status}): ${xhr.responseText || xhr.statusText
             }`
           )
         );
@@ -814,18 +835,41 @@ export async function apiUpdateMenuItemAvailability(
   });
 }
 
-/** PATCH /api/v1/menu/items/{item_id}/image */
-export async function apiUpdateMenuItemImage(
+export interface DeleteMenuItemImageResponse {
+  success?: boolean;
+  message?: string;
+  item_id: string;
+  image_id: string;
+  image_deleted?: boolean;
+  image_cleanup_pending?: boolean;
+  item?: MenuItemResponse;
+}
+
+/** POST /api/v1/menu/items/{item_id}/images */
+export async function apiAddMenuItemImage(
   itemId: string,
   objectKey: string
 ): Promise<MenuItemResponse> {
   return request<MenuItemResponse>(
-    `/api/v1/menu/items/${encodeURIComponent(itemId)}/image`,
+    `/api/v1/menu/items/${encodeURIComponent(itemId)}/images`,
     {
-      method: 'PATCH',
+      method: 'POST',
       body: JSON.stringify({
         object_key: objectKey,
       }),
+    }
+  );
+}
+
+/** DELETE /api/v1/menu/items/{item_id}/images/{image_id} */
+export async function apiDeleteMenuItemImage(
+  itemId: string,
+  imageId: string
+): Promise<DeleteMenuItemImageResponse> {
+  return request<DeleteMenuItemImageResponse>(
+    `/api/v1/menu/items/${encodeURIComponent(itemId)}/images/${encodeURIComponent(imageId)}`,
+    {
+      method: 'DELETE',
     }
   );
 }
@@ -885,7 +929,7 @@ export interface BackendOrderItem {
 }
 
 export interface BackendOrder {
-  order_id: number;
+  order_id: number | string;
   customer_id: number;
   restaurant_id?: string | null;
   rider_id?: number | null;
@@ -935,11 +979,11 @@ export function mapBackendOrderToFrontend(
 
   const items = (bo.items && bo.items.length > 0)
     ? bo.items.map((it) => ({
-        id: String(it.order_item_id),
-        name: it.name || `Item #${it.order_item_id}`,
-        quantity: it.quantity,
-        price: Number(it.unit_price) || 0,
-      }))
+      id: String(it.order_item_id),
+      name: it.name || `Item #${it.order_item_id}`,
+      quantity: it.quantity,
+      price: Number(it.unit_price) || 0,
+    }))
     : [];
 
   const orderIdStr = String(bo.order_id);
@@ -966,12 +1010,12 @@ export function mapBackendOrderToFrontend(
     deliveryAddress: delivery?.customer?.address ?? undefined,
     deliveryPartner: delivery?.delivery_partner
       ? {
-          name: delivery.delivery_partner.name,
-          phone: delivery.delivery_partner.phone ?? undefined,
-          vehicle: [delivery.delivery_partner.vehicle_type, delivery.delivery_partner.vehicle_number]
-            .filter(Boolean)
-            .join(' ') || undefined,
-        }
+        name: delivery.delivery_partner.name,
+        phone: delivery.delivery_partner.phone ?? undefined,
+        vehicle: [delivery.delivery_partner.vehicle_type, delivery.delivery_partner.vehicle_number]
+          .filter(Boolean)
+          .join(' ') || undefined,
+      }
       : undefined,
     timeline: [
       {
@@ -1046,7 +1090,7 @@ export interface BackendCustomer {
 export interface BackendAssignment {
   assignment_id?: number | null;
   partner_id?: number | null;
-  order_id: number;
+  order_id: number | string;
   assignment_status?: string | null;
   assigned_at?: string | null;
   accepted_at?: string | null;
@@ -1059,7 +1103,7 @@ export interface BackendAssignment {
 export interface BackendDelivery {
   id: string;
   short_id: string;
-  order_id: number;
+  order_id: number | string;
   order_short_id: string;
   stage: string;
   order: BackendOrder;
@@ -1079,12 +1123,12 @@ export function mapBackendDeliveryToFrontend(bd: BackendDelivery): Delivery {
 
   const partner: DeliveryPartner | undefined = bd.delivery_partner
     ? {
-        name: bd.delivery_partner.name,
-        phone: bd.delivery_partner.phone ?? undefined,
-        vehicleType: bd.delivery_partner.vehicle_type ?? undefined,
-        vehicleNumber: bd.delivery_partner.vehicle_number ?? undefined,
-        rating: bd.delivery_partner.rating ?? undefined,
-      }
+      name: bd.delivery_partner.name,
+      phone: bd.delivery_partner.phone ?? undefined,
+      vehicleType: bd.delivery_partner.vehicle_type ?? undefined,
+      vehicleNumber: bd.delivery_partner.vehicle_number ?? undefined,
+      rating: bd.delivery_partner.rating ?? undefined,
+    }
     : undefined;
 
   const timeline: Delivery['timeline'] = [];
@@ -2066,7 +2110,7 @@ export function triggerCsvDownload(blob: Blob, filename: string): void {
 
 export interface FeedbackItem {
   feedback_id: number;
-  order_id: number;
+  order_id: number | string;
   rating: number;
   comments?: string | null;
   created_at?: string | null;
@@ -2350,12 +2394,12 @@ export interface RestaurantAvailabilityResponse {
   is_accepting_orders: boolean;
   status: 'ONLINE' | 'PAUSED' | 'OFFLINE';
   reason:
-    | 'NO_SCHEDULE'
-    | 'CLOSED_TODAY'
-    | 'OUTSIDE_OPERATING_HOURS'
-    | 'OUTSIDE_ORDERING_HOURS'
-    | 'TEMPORARILY_PAUSED'
-    | 'ACCEPTING_ORDERS';
+  | 'NO_SCHEDULE'
+  | 'CLOSED_TODAY'
+  | 'OUTSIDE_OPERATING_HOURS'
+  | 'OUTSIDE_ORDERING_HOURS'
+  | 'TEMPORARILY_PAUSED'
+  | 'ACCEPTING_ORDERS';
   paused_until?: string | null;
   next_change_at?: string | null;
 }

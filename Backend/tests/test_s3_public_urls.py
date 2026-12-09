@@ -330,7 +330,7 @@ class S3PublicUrlEndpointIntegrationTests(unittest.TestCase):
     def test_analytics_top_selling_and_highest_revenue_resolve_public_image_url(self):
         now = datetime.now(REPORTING_TIMEZONE)
         order = Order(
-            order_id=501,
+            order_id=uuid4(),
             restaurant_id=self.restaurant_id,
             customer_id=1,
             order_status="DELIVERED",

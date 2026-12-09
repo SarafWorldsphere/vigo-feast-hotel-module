@@ -91,7 +91,7 @@ class RestaurantProfileServiceTests(unittest.TestCase):
         feedbacks = [
             CustomerFeedback(
                 feedback_id=1,
-                order_id=101,
+                order_id=uuid4(),
                 customer_id=201,
                 restaurant_id=self.restaurant_id,
                 rating=5,
@@ -102,7 +102,7 @@ class RestaurantProfileServiceTests(unittest.TestCase):
             ),
             CustomerFeedback(
                 feedback_id=2,
-                order_id=102,
+                order_id=uuid4(),
                 customer_id=202,
                 restaurant_id=self.restaurant_id,
                 rating=4,
@@ -114,7 +114,7 @@ class RestaurantProfileServiceTests(unittest.TestCase):
             # Inactive or deleted feedback should be excluded
             CustomerFeedback(
                 feedback_id=3,
-                order_id=103,
+                order_id=uuid4(),
                 customer_id=203,
                 restaurant_id=self.restaurant_id,
                 rating=1,
@@ -125,7 +125,7 @@ class RestaurantProfileServiceTests(unittest.TestCase):
             ),
             CustomerFeedback(
                 feedback_id=4,
-                order_id=104,
+                order_id=uuid4(),
                 customer_id=204,
                 restaurant_id=self.restaurant_id,
                 rating=1,

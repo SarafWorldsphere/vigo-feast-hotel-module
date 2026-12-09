@@ -50,6 +50,7 @@ export function OfflinePanel({ onClose }: { onClose: () => void }) {
     : isPaused
     ? 'PAUSED'
     : 'OFFLINE';
+  const isOffline = status === 'OFFLINE';
   const pausedUntil = orderSettings?.paused_until ? new Date(orderSettings.paused_until) : null;
 
   async function handlePause() {
@@ -140,15 +141,28 @@ export function OfflinePanel({ onClose }: { onClose: () => void }) {
             role="switch"
             aria-checked={isAcceptingOrders}
             aria-label="Toggle accepting orders"
-            disabled={isOrderSettingsLoading}
+            aria-disabled={isOrderSettingsLoading || isOffline}
+            disabled={isOrderSettingsLoading || isOffline}
+            title={
+              isOffline
+                ? 'Store is currently offline'
+                : isPaused
+                ? 'Resume accepting orders'
+                : 'Pause accepting orders'
+            }
             onClick={() => {
+              if (isOffline) return;
               if (isPaused) {
                 handleResume();
               } else {
                 setShowPauseOptions((p) => !p);
               }
             }}
-            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full p-1 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 disabled:opacity-50 ${
+            className={`relative inline-flex h-7 w-12 shrink-0 rounded-full p-1 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
+              isOffline || isOrderSettingsLoading
+                ? 'cursor-not-allowed opacity-50'
+                : 'cursor-pointer'
+            } ${
               isAcceptingOrders ? 'bg-emerald-500 shadow-sm shadow-emerald-500/30' : 'bg-gray-300 dark:bg-gray-600'
             }`}
           >
@@ -163,7 +177,7 @@ export function OfflinePanel({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* Temporary Pause Options Panel */}
-        {showPauseOptions && !isPaused && (
+        {showPauseOptions && !isPaused && !isOffline && (
           <div className="p-3 rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50/50 dark:bg-amber-500/5 space-y-3 animate-fade-in">
             <div className="flex items-center justify-between">
               <p className="text-xs font-semibold text-gray-700 dark:text-gray-300">PAUSE ORDERS TEMPORARILY</p>

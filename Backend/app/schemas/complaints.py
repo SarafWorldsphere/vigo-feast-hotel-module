@@ -32,7 +32,7 @@ class ComplaintResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     complaint_id: int
-    order_id: int
+    order_id: Union[UUID, int, str]
     customer_id: int
     restaurant_id: Union[UUID, str]
 

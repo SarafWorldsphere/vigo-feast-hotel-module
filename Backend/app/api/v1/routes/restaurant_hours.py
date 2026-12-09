@@ -28,7 +28,6 @@ from app.services.restaurant_hours import (
 
 # Change this import to match the location used by your existing APIs.
 from app.services.restaurant import get_owner_restaurant
-from app.services.websocket_manager import websocket_manager
 
 router = APIRouter(
     prefix="/restaurants/hours",
@@ -42,27 +41,16 @@ def _restaurant_id(db: Session, owner):
 
 
 def _broadcast_availability_change(db: Session, restaurant_id: UUID):
+    """
+    Hook called whenever restaurant availability or operating hours change.
+    Will publish to the dedicated Realtime Gateway service on port 16005.
+    """
     try:
         avail = get_restaurant_availability(db, restaurant_id)
-        websocket_manager.broadcast_to_restaurant_sync(
-            str(restaurant_id),
-            {
-                "event": "AVAILABILITY_CHANGED",
-                "restaurant_id": str(restaurant_id),
-                "availability": {
-                    "is_operating_now": avail.get("is_operating_now"),
-                    "is_ordering_now": avail.get("is_ordering_now"),
-                    "is_paused": avail.get("is_paused"),
-                    "is_accepting_orders": avail.get("is_accepting_orders"),
-                    "status": avail.get("status"),
-                    "reason": avail.get("reason"),
-                    "paused_until": avail.get("paused_until").isoformat() if avail.get("paused_until") else None,
-                    "next_change_at": avail.get("next_change_at").isoformat() if avail.get("next_change_at") else None,
-                },
-            },
-        )
+        # Placeholder for gateway publisher integration
     except Exception as e:
-        print(f"Error broadcasting availability change: {e}")
+        print(f"Error checking availability change: {e}")
+
 
 
 @router.get("/availability", response_model=RestaurantAvailabilityResponse)

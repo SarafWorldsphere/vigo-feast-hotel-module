@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react';
+import { io, Socket } from 'socket.io-client';
 import {
   MenuItem, Category, ItemAvailability,
   Refund, Complaint, ComplaintType, ComplaintStatus,
@@ -23,6 +24,7 @@ import {
   apiCreateCategory,
   apiGetCategories,
   apiDeleteCategory,
+  apiUpdateCategoryAvailability,
   CategoryResponse,
   MenuItemCreateRequest,
   apiCreateMenuItem,
@@ -65,7 +67,7 @@ import {
 } from '@/services/api';
 
 export type Page = 'dashboard' | 'orders' | 'menu' | 'delivery' | 'earnings' | 'refunds' | 'analytics' | 'offers' | 'reviews' | 'notifications' | 'settings';
-export type AuthView = 'login' | 'signup' | 'wizard' | 'status' | 'register' | 'forgot-password';
+export type AuthView = 'login' | 'signup' | 'wizard' | 'status' | 'register';
 
 export interface OwnerSession {
   id: string;
@@ -148,7 +150,7 @@ interface AppState {
   reorderCategories: (newOrder: Category[]) => void;
   addCategory: (name: string, visible?: boolean) => Promise<Category>;
   deleteCategory: (id: string) => Promise<void>;
-  toggleCategoryVisible: (id: string) => void;
+  toggleCategoryVisible: (id: string) => Promise<void>;
   toasts: Toast[];
   addToast: (t: Omit<Toast, 'id'>) => void;
   removeToast: (id: string) => void;
@@ -391,9 +393,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const mappedDb = res.orders.map((order) =>
           mapBackendOrderToFrontend(order, deliveriesByOrderId.get(order.order_id))
         );
-        setOrders(mappedDb);
+        setOrders((prev) => {
+          // Merge mappedDb with any optimistic placed orders that haven't shown up in DB yet (keep for 60s)
+          const dbIds = new Set(mappedDb.map((o) => o.id));
+          const recentOptimistic = prev.filter(
+            (o) => !dbIds.has(o.id) && Date.now() - new Date(o.placedAt).getTime() < 60000
+          );
+          return [...recentOptimistic, ...mappedDb];
+        });
         const newCount = mappedDb.filter((o) => o.status === 'PLACED').length;
-        setNewOrderCount(newCount);
+        setNewOrderCount((prev) => Math.max(newCount, prev));
+      }
+      if (deliveryRes && Array.isArray(deliveryRes.deliveries)) {
+        setDeliveries(deliveryRes.deliveries.map(mapBackendDeliveryToFrontend));
       }
     } catch (err) {
       console.error("Failed to load orders:", err);
@@ -483,7 +495,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Update order status with backend API call and state refresh
+  // Update order status with optimistic update and background API synchronization
   const updateOrderStatus = useCallback(async (id: string, status: Order['status']) => {
     const actionApiMap: Partial<Record<Order['status'], (orderId: string | number) => Promise<any>>> = {
       ACCEPTED: apiAcceptOrder,
@@ -492,35 +504,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       READY_FOR_PICKUP: apiReadyOrder,
     };
 
-    const apiFn = actionApiMap[status];
-    if (apiFn) {
-      try {
-        await apiFn(id);
-        await loadOrders();
-        return;
-      } catch (err) {
-        console.error(`Failed to update order ${id} to ${status}:`, err);
-        throw err;
-      }
-    }
+    const labelMap: Record<Order['status'], string> = {
+      PLACED: 'Order Placed',
+      ACCEPTED: 'Order Accepted',
+      PREPARING: 'Preparation Started',
+      READY_FOR_PICKUP: 'Ready for Pickup',
+      PICKED_UP: 'Picked Up',
+      DELIVERED: 'Delivered',
+      COMPLETED: 'Completed',
+      REJECTED: 'Order Rejected',
+      CANCELLED: 'Order Cancelled',
+      FAILED: 'Order Failed',
+      REFUNDED: 'Order Refunded',
+    };
 
-    // Fallback for statuses without a dedicated backend action endpoint
+    // 1. Instant Optimistic Update (0ms latency) - moves order card immediately
     setOrders((prev) =>
       prev.map((o) => {
         if (o.id !== id) return o;
-        const labelMap: Record<Order['status'], string> = {
-          PLACED: 'Order Placed',
-          ACCEPTED: 'Order Accepted',
-          PREPARING: 'Preparation Started',
-          READY_FOR_PICKUP: 'Ready for Pickup',
-          PICKED_UP: 'Picked Up',
-          DELIVERED: 'Delivered',
-          COMPLETED: 'Completed',
-          REJECTED: 'Order Rejected',
-          CANCELLED: 'Order Cancelled',
-          FAILED: 'Order Failed',
-          REFUNDED: 'Order Refunded',
-        };
         return {
           ...o,
           status,
@@ -528,191 +529,199 @@ export function AppProvider({ children }: { children: ReactNode }) {
         };
       })
     );
-  }, [loadOrders]);
 
-  // Real-time WebSocket connection listening to OrderListener events from backend
-  useEffect(() => {
-    if (!isAuthenticated) return;
-
-    let socket: WebSocket | null = null;
-    let reconnectTimeout: NodeJS.Timeout | null = null;
-    let isCancelled = false;
-
-    async function connectWs() {
-      if (isCancelled) return;
-
+    const apiFn = actionApiMap[status];
+    if (apiFn) {
       try {
-        const token = await getValidAuthToken();
-        if (!token) {
-          console.warn("[WS] No valid auth token available, skipping WebSocket connection.");
-          return;
-        }
-
-        if (isCancelled) return;
-
-        const wsBase =
-          process.env.NEXT_PUBLIC_WS_URL ||
-          (typeof window !== 'undefined' &&
-          window.location.protocol === 'https:'
-            ? 'wss://restaurant.vigofeast.swais.in/api/v1/ws/orders'
-            : 'ws://127.0.0.1:8000/api/v1/ws/orders');
-        const wsUrl = `${wsBase}${wsBase.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
-        socket = new WebSocket(wsUrl);
-
-        socket.onopen = () => {
-          console.log("[WS] Connected to live order & delivery listener");
-          loadUnreadNotificationCount();
-        };
-
-        socket.onmessage = async (event) => {
-          console.log("[WS] Event received from OrderListener:", event.data);
-          try {
-            const data = JSON.parse(event.data);
-            const eventType = data?.event;
-
-            if (eventType === "AVAILABILITY_CHANGED") {
-              console.log("[WS] Availability changed:", data);
-              await loadAvailability();
-              return;
-            }
-
-            if (eventType === "COMPLAINT_STATUS_CHANGED") {
-              console.log("[WS] Complaint status changed:", data);
-
-              await Promise.all([
-                loadComplaints(),
-                loadUnreadNotificationCount(),
-              ]);
-              window.dispatchEvent(new CustomEvent('restaurant:notification_event', { detail: data }));
-              return;
-            }
-
-            if (eventType === "NEW_ORDER") {
-              if (availability && !availability.is_accepting_orders) {
-                console.warn("[WS] Suppressed NEW_ORDER while restaurant is offline/paused");
-                return;
-              }
-
-              const [backendOrder, backendDelivery] = await Promise.all([
-                apiGetOrder(data.order_id).catch(() => null),
-                apiGetDelivery(data.order_id).catch(() => null),
-              ]);
-
-              if (backendOrder) {
-                const mappedOrder = mapBackendOrderToFrontend(backendOrder, backendDelivery || undefined);
-                setOrders((previousOrders) => [
-                  mappedOrder,
-                  ...previousOrders.filter((o) => o.id !== mappedOrder.id),
-                ]);
-                addToast({
-                  type: "success",
-                  title: "🔔 New Order Received!",
-                  message: `Order ${mappedOrder.shortId} has been placed.`,
-                });
-                setNewOrderCount((prev) => prev + 1);
-              }
-
-              // Also refresh deliveries and unread notifications
-              await Promise.all([
-                loadDeliveries(),
-                loadUnreadNotificationCount(),
-              ]);
-              window.dispatchEvent(new CustomEvent('restaurant:notification_event', { detail: data }));
-              return;
-            }
-
-            // Delivery events
-            const orderId = Number(data.order_id);
-
-            const deliveryEventToastMap: Record<string, { title: string; message: string; type: 'info' | 'success' | 'warning' }> = {
-              DELIVERY_PARTNER_ASSIGNED: {
-                title: "🚴 Partner Assigned",
-                message: `Delivery partner assigned for Order #ORD${String(orderId).padStart(4, '0')}`,
-                type: 'info',
-              },
-              DELIVERY_PARTNER_ACCEPTED: {
-                title: "✅ Partner Accepted",
-                message: `Delivery partner accepted Order #ORD${String(orderId).padStart(4, '0')}`,
-                type: 'info',
-              },
-              DELIVERY_PARTNER_ARRIVED: {
-                title: "📍 Partner Arrived",
-                message: `Delivery partner arrived at restaurant for Order #ORD${String(orderId).padStart(4, '0')}`,
-                type: 'success',
-              },
-              ORDER_PICKED_UP: {
-                title: "📦 Order Picked Up",
-                message: `Order #ORD${String(orderId).padStart(4, '0')} has been picked up`,
-                type: 'success',
-              },
-              DELIVERY_PARTNER_ARRIVED_CUSTOMER: {
-                title: "🏠 Arrived at Customer",
-                message: `Partner reached customer location for Order #ORD${String(orderId).padStart(4, '0')}`,
-                type: 'info',
-              },
-              ORDER_DELIVERED: {
-                title: "🎉 Order Delivered",
-                message: `Order #ORD${String(orderId).padStart(4, '0')} delivered successfully!`,
-                type: 'success',
-              },
-              DELIVERY_PARTNER_CANCELLED: {
-                title: "⚠️ Partner Cancelled",
-                message: `Delivery partner cancelled Order #ORD${String(orderId).padStart(4, '0')}`,
-                type: 'warning',
-              },
-              DELIVERY_PARTNER_REASSIGNED: {
-                title: "🔄 Partner Reassigned",
-                message: `Order #ORD${String(orderId).padStart(4, '0')} reassigned to new partner`,
-                type: 'info',
-              },
-            };
-
-            const toastCfg = deliveryEventToastMap[eventType];
-            if (toastCfg) {
-              addToast(toastCfg);
-            }
-
-            // Synchronize authoritative state from database for deliveries, orders, and notifications
-            await Promise.all([
-              loadDeliveries(),
-              loadOrders(),
-              loadUnreadNotificationCount(),
-            ]);
-            window.dispatchEvent(new CustomEvent('restaurant:notification_event', { detail: data }));
-          } catch (err) {
-            console.error("Error processing websocket event:", err);
-          }
-        };
-
-        socket.onclose = (event) => {
-          console.log("[WS] Disconnected:", event.code);
-          if (isCancelled) return;
-          if (event.code !== 1000) {
-            reconnectTimeout = setTimeout(connectWs, 3000);
-          }
-        };
-
-        socket.onerror = (err) => {
-          console.error("[WS] WebSocket error:", err);
-        };
+        await apiFn(id);
+        // 2. Background sync with backend
+        void loadOrders();
+        return;
       } catch (err) {
-        console.error("Failed to establish WebSocket:", err);
-        if (!isCancelled) {
-          reconnectTimeout = setTimeout(connectWs, 3000);
-        }
+        console.error(`Failed to update order ${id} to ${status}:`, err);
+        // Rollback on error
+        void loadOrders();
+        throw err;
       }
     }
+  }, [loadOrders]);
 
-    connectWs();
+  // Sound alert player for incoming order notifications
+  const playNotificationSound = useCallback(() => {
+    if (!soundEnabled || typeof window === 'undefined') return;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } catch {
+      // Audio playback blocked or unsupported
+    }
+  }, [soundEnabled]);
 
-    return () => {
-      isCancelled = true;
-      if (reconnectTimeout) clearTimeout(reconnectTimeout);
-      if (socket) {
-        socket.close(1000);
+  const restaurantId = statusDetails?.restaurant_id;
+
+  // Realtime Gateway Socket.IO connection
+  useEffect(() => {
+    if (!restaurantId) return;
+
+    // Realtime Gateway URL (port 16005)
+    const gatewayUrl =
+      process.env.NEXT_PUBLIC_REALTIME_GATEWAY_URL ||
+      (typeof window !== 'undefined'
+        ? `${window.location.protocol}//${window.location.hostname}:16005`
+        : 'http://localhost:16005');
+
+    const socket: Socket = io(gatewayUrl, {
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionDelay: 1000,
+    });
+
+    socket.on('connect', () => {
+      console.log('Connected to Realtime Gateway:', socket.id);
+      // Join restaurant-specific room
+      socket.emit('join_room', { room: `restaurant:${restaurantId}` });
+    });
+
+    // Listen for incoming order events
+    socket.on('order_placed', (orderData) => {
+      console.log('New order received live:', orderData);
+      // 1. Play alert chime immediately
+      playNotificationSound();
+      // 2. Increment notification count immediately
+      setUnreadNotificationCount((prev) => prev + 1);
+      // 3. Dispatch window event so order lists and notification hooks refresh
+      window.dispatchEvent(new CustomEvent('restaurant:notification_event', { detail: orderData }));
+
+      // 4. Instant Optimistic UI Update (0ms latency!)
+      const rawOrderId = orderData?.order_id || orderData?.id;
+      const orderId = rawOrderId ? String(rawOrderId) : '';
+
+      if (orderId) {
+        const shortId = `#ORD-${orderId.includes('-') ? orderId.split('-')[0] : orderId.padStart(4, '0')}`;
+        const rawItems = Array.isArray(orderData?.items) ? orderData.items : [];
+        const optimisticOrder: Order = {
+          id: orderId,
+          shortId,
+          customerName: orderData?.customer_name || (orderData?.customer_id ? `Customer #${orderData.customer_id}` : 'Customer'),
+          customerPhone: orderData?.customer_phone || undefined,
+          status: 'PLACED',
+          items: rawItems.map((it: any, idx: number) => ({
+            id: String(it.order_item_id || it.id || idx),
+            name: it.name || `Item #${idx + 1}`,
+            quantity: Number(it.quantity) || 1,
+            price: Number(it.unit_price || it.price) || 0,
+          })),
+          subtotal: Number(orderData?.subtotal) || Number(orderData?.total_amount) || 0,
+          taxes: Number(orderData?.gst_amount) || 0,
+          deliveryFee: Number(orderData?.delivery_charge) || 0,
+          packagingFee: 0,
+          discount: Number(orderData?.discount_amount) || 0,
+          total: Number(orderData?.total_amount) || Number(orderData?.total) || 0,
+          paymentStatus: 'PENDING',
+          paymentMethod: orderData?.payment_method || 'Online Payment',
+          placedAt: orderData?.created_at || new Date().toISOString(),
+          updatedAt: orderData?.updated_at || new Date().toISOString(),
+          timeline: [
+            {
+              status: 'PLACED',
+              timestamp: orderData?.created_at || new Date().toISOString(),
+              label: 'Order Placed',
+            },
+          ],
+        };
+
+        // Instantly prepend into orders state so the "New" tab renders it in 0ms!
+        setOrders((prev) => {
+          if (prev.some((o) => o.id === orderId)) return prev;
+          return [optimisticOrder, ...prev];
+        });
+        setNewOrderCount((prev) => prev + 1);
+
+        // 5. Fast single-order fetch to enrich exact line items and customer details from DB in ~15ms
+        apiGetOrder(orderId)
+          .then((fullOrder) => {
+            if (fullOrder && fullOrder.order_id) {
+              const mapped = mapBackendOrderToFrontend(fullOrder);
+              setOrders((prev) =>
+                prev.map((o) =>
+                  o.id === orderId
+                    ? {
+                      ...mapped,
+                      items: mapped.items.length > 0 ? mapped.items : o.items,
+                      customerName: mapped.customerName || o.customerName,
+                    }
+                    : o
+                )
+              );
+            }
+          })
+          .catch((err) => {
+            console.warn('Single-order fast fetch skipped, loadOrders will handle:', err);
+          });
       }
+
+      // 6. Background synchronization with backend (non-blocking)
+      void loadOrders();
+      addToast({
+        type: 'success',
+        title: '🔔 New Order Received!',
+        message: `Order #${orderId || ''} received.`,
+      });
+    });
+
+    // Listen for order status updates from other clients/customer
+    socket.on('order_status_updated', (data) => {
+      console.log('Order status update received live:', data);
+      const orderId = String(data?.order_id || data?.id || '');
+      const rawStatus = (data?.status || '').toUpperCase();
+      const statusMap: Record<string, Order['status']> = {
+        ORDERED: 'PLACED',
+        PLACED: 'PLACED',
+        ACCEPTED: 'ACCEPTED',
+        PREPARING: 'PREPARING',
+        READY_FOR_PICKUP: 'READY_FOR_PICKUP',
+        READY: 'READY_FOR_PICKUP',
+        PICKED_UP: 'PICKED_UP',
+        DELIVERED: 'DELIVERED',
+        COMPLETED: 'COMPLETED',
+        REJECTED: 'REJECTED',
+        CANCELLED: 'CANCELLED',
+        FAILED: 'CANCELLED',
+        REFUNDED: 'CANCELLED',
+      };
+      const newStatus = statusMap[rawStatus];
+      if (orderId && newStatus) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
+        );
+      }
+      void loadOrders();
+    });
+
+    // Listen for delivery updates
+    socket.on('delivery_partner_assigned', (data) => {
+      window.dispatchEvent(new CustomEvent('restaurant:notification_event', { detail: data }));
+      void loadDeliveries();
+      void loadOrders();
+    });
+
+    // Cleanup on unmount or restaurant switch
+    return () => {
+      socket.emit('leave_room', { room: `restaurant:${restaurantId}` });
+      socket.disconnect();
     };
-  }, [isAuthenticated, addToast, loadDeliveries, loadOrders, loadComplaints, loadUnreadNotificationCount]);
+  }, [restaurantId, playNotificationSound, setUnreadNotificationCount, loadOrders, loadDeliveries, addToast]);
 
   // Silent token refresh using backend /api/v1/auth/refresh
   const refreshToken = useCallback(async () => {
@@ -741,7 +750,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         sessionStorage.setItem('nfd_just_received_approval', 'true');
         try {
           localStorage.removeItem('nfd_approved_banner_dismissed');
-        } catch {}
+        } catch { }
       }
       setIsAuthenticated(true);
       setCurrentPage('dashboard');
@@ -1071,18 +1080,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         prev.map((m) =>
           m.id === id
             ? {
-                ...m,
-                ...updates,
-                name: response.name,
-                description: response.description || '',
-                price: Number(response.base_price),
-                category: resolvedCategory,
-                category_id: response.category_id,
-                prepTime: response.preparation_time_minutes,
-                foodType: (response.food_type as any) || m.foodType,
-                image: response.image_url || m.image,
-                image_url: response.image_url || m.image_url,
-              }
+              ...m,
+              ...updates,
+              name: response.name,
+              description: response.description || '',
+              price: Number(response.base_price),
+              category: resolvedCategory,
+              category_id: response.category_id,
+              prepTime: response.preparation_time_minutes,
+              foodType: (response.food_type as any) || m.foodType,
+              image: response.image_url || m.image,
+              image_url: response.image_url || m.image_url,
+            }
             : m
         )
       );
@@ -1523,8 +1532,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const toggleCategoryVisible = useCallback((id: string) => {
-    setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, visible: !c.visible } : c)));
+  const toggleCategoryVisible = useCallback(async (id: string): Promise<void> => {
+    const targetCat = categoriesRef.current.find((c) => c.id === id);
+    if (!targetCat) return;
+
+    const nextVisible = !targetCat.visible;
+    const targetAvailability: ItemAvailability = nextVisible ? 'AVAILABLE' : 'TEMP_UNAVAILABLE';
+
+    const matchesCategory = (item: MenuItem) =>
+      (item.category_id && item.category_id === targetCat.id) ||
+      item.category.trim().toLowerCase() === targetCat.name.trim().toLowerCase();
+
+    const previousItemAvailability = new Map<string, ItemAvailability>();
+    for (const item of menuItemsRef.current) {
+      if (matchesCategory(item)) {
+        previousItemAvailability.set(item.id, item.availability);
+      }
+    }
+
+    // Optimistic update for category visibility and all items in that category
+    setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, visible: nextVisible } : c)));
+    setMenuItems((prev) =>
+      prev.map((item) => (matchesCategory(item) ? { ...item, availability: targetAvailability } : item))
+    );
+
+    try {
+      const response = await apiUpdateCategoryAvailability(id, nextVisible);
+      const syncedAvailability = (response.availability_status as ItemAvailability) || targetAvailability;
+      setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, visible: response.is_active } : c)));
+      setMenuItems((prev) =>
+        prev.map((item) => (matchesCategory(item) ? { ...item, availability: syncedAvailability } : item))
+      );
+    } catch (err) {
+      // Roll back optimistic state on API error
+      setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, visible: targetCat.visible } : c)));
+      setMenuItems((prev) =>
+        prev.map((item) =>
+          previousItemAvailability.has(item.id)
+            ? { ...item, availability: previousItemAvailability.get(item.id)! }
+            : item
+        )
+      );
+      console.error('Failed to update category availability:', err);
+      throw err;
+    }
   }, []);
 
   const toggleDarkMode = useCallback(() => setDarkMode((p) => !p), []);

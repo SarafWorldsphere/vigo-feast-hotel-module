@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import List, Optional
+from typing import List, Optional, Union
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -19,7 +19,7 @@ class OrderItemResponse(BaseModel):
 
 
 class OrderResponse(BaseModel):
-    order_id: int
+    order_id: Union[UUID, str, int]
     customer_id: int
     restaurant_id: Optional[UUID] = None
     rider_id: Optional[int] = None
@@ -39,12 +39,19 @@ class OrderResponse(BaseModel):
         from_attributes = True
 
 
+OrderResponse.model_rebuild()
+
+
 class OrderListResponse(BaseModel):
     orders: List[OrderResponse] = []
     total: int = 0
 
     class Config:
         from_attributes = True
+
+
+OrderListResponse.model_rebuild()
+
 
 
 class OrderItemCreate(BaseModel):

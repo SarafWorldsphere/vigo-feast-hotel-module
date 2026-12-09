@@ -24,7 +24,7 @@ class DeliveryPartnerAssignment(Base):
     )
 
     order_id = Column(
-        BigInteger,
+        UUID(as_uuid=True),
         nullable=False,
         index=True,
     )

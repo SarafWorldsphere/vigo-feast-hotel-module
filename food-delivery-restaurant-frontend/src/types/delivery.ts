@@ -32,7 +32,7 @@ export interface DeliveryPartner {
 export interface Delivery {
   id: string;
   shortId: string;
-  orderId: number;
+  orderId: number | string;
   assignmentId?: number;
   orderShortId: string;
   customerName?: string;

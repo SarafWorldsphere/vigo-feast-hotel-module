@@ -199,38 +199,24 @@ class NotificationRouterRegistrationTests(unittest.TestCase):
         )
         self.assertIsNone(notif)
 
-    def test_order_listener_persists_notification(self):
-        import json
-        from unittest.mock import MagicMock, patch
-        from app.services.order_listener import OrderListener
+    def test_notification_creation_persists(self):
+        from app.services.notifications import create_restaurant_notification
 
-        mock_ws_manager = MagicMock()
-        listener = OrderListener(websocket_manager=mock_ws_manager)
-
-        notification = MagicMock()
-        notification.channel = "delivery_partner_assigned"
-        notification.payload = json.dumps({
-            "restaurant_id": str(self.restaurant_id),
+        event_data = {
+            "event": "DELIVERY_PARTNER_ASSIGNED",
             "order_id": 555,
             "partner_id": 12,
-        })
-
-        with patch("app.services.order_listener.SessionLocal", return_value=self.db):
-            with patch.object(listener, "_should_forward_to_restaurant", return_value=False):
-                listener._handle_notification(notification)
-
-        saved = (
-            self.db.query(RestaurantNotification)
-            .filter(
-                RestaurantNotification.restaurant_id == self.restaurant_id,
-                RestaurantNotification.notification_type == "DELIVERY_PARTNER_ASSIGNED",
-                RestaurantNotification.entity_id == 555,
-            )
-            .first()
+        }
+        saved = create_restaurant_notification(
+            db=self.db,
+            restaurant_id=self.restaurant_id,
+            event_data=event_data,
         )
+
         self.assertIsNotNone(saved)
         self.assertEqual(saved.title, "Delivery partner assigned")
         self.assertEqual(saved.entity_type, "DELIVERY")
+        self.assertEqual(saved.entity_id, 555)
 
 
 if __name__ == "__main__":

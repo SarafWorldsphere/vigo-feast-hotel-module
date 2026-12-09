@@ -26,7 +26,7 @@ class OrderItem(Base):
         autoincrement=True,
     )
     order_id = Column(
-        BigInteger,
+        UUID(as_uuid=True),
         ForeignKey("vgf_orders.order_id", ondelete="CASCADE"),
         nullable=False,
         index=True,

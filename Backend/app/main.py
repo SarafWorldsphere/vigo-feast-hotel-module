@@ -6,7 +6,6 @@ from app.api.v1.routes.cuisine import router as cuisine_router
 from app.api.v1.routes.menu import router as menu_router
 from app.api.v1.routes.order import router as order_router
 from app.api.v1.routes.registration import router as registration_router
-from app.api.v1.routes.websocket import router as websocket_router
 from app.api.v1.offers import router as offers_router
 from app.routers.feedback import router as feedback_router
 from app.api.v1.routes.restaurant import router as restaurant_router
@@ -26,11 +25,8 @@ import logging
 from pathlib import Path
 
 from app.db.database import engine
-from app.services.order_listener import OrderListener
-from app.services.websocket_manager import websocket_manager
 
 logger = logging.getLogger(__name__)
-order_listener = OrderListener(websocket_manager)
 
 
 def apply_startup_migrations() -> None:
@@ -55,19 +51,8 @@ def apply_startup_migrations() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await asyncio.to_thread(apply_startup_migrations)
-
-    loop = asyncio.get_running_loop()
-    order_listener.loop = loop
-    websocket_manager.loop = loop
-
-    listener_task = asyncio.create_task(
-        asyncio.to_thread(order_listener.listen)
-    )
-
     yield
 
-    order_listener.stop()
-    await listener_task
 app = FastAPI(
     title="Food Delivery Platform API",
     version="1.0.0",
@@ -115,11 +100,6 @@ app.include_router(
 
 app.include_router(
     order_router,
-    prefix="/api/v1",
-)
-
-app.include_router(
-    websocket_router,
     prefix="/api/v1",
 )
 

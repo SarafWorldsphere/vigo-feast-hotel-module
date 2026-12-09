@@ -21,6 +21,8 @@ from app.models.order_item import OrderItem
 from app.models.restaurant import Restaurant
 from app.models.restaurant_owner import RestaurantOwner
 from app.schemas.menu import (
+    CategoryAvailabilityResponse,
+    CategoryAvailabilityUpdateRequest,
     CategoryCreateRequest,
     CategoryResponse,
     MenuItemAvailabilityUpdateRequest,
@@ -307,12 +309,11 @@ def list_categories(
     if not restaurant:
         return []
 
-    # 2. Query categories ordered by display_order
+    # 2. Query categories ordered by display_order (include inactive categories so eye toggle persists)
     categories = (
         db.query(MenuCategory)
         .filter(
             MenuCategory.restaurant_id == restaurant.id,
-            MenuCategory.is_active.is_(True),
             MenuCategory.is_deleted.is_(False),
         )
         .order_by(MenuCategory.display_order.asc(), MenuCategory.created_at.asc())
@@ -320,6 +321,73 @@ def list_categories(
     )
 
     return categories
+
+
+@router.patch(
+    "/categories/{category_id}/availability",
+    response_model=CategoryAvailabilityResponse,
+)
+def update_category_availability(
+    category_id: UUID,
+    request: CategoryAvailabilityUpdateRequest,
+    owner: RestaurantOwner = Depends(get_current_owner),
+    db: Session = Depends(get_db),
+):
+    category = (
+        db.query(MenuCategory)
+        .join(Restaurant, Restaurant.id == MenuCategory.restaurant_id)
+        .filter(
+            MenuCategory.id == category_id,
+            Restaurant.owner_id == owner.id,
+            MenuCategory.is_deleted.is_(False),
+        )
+        .first()
+    )
+
+    if not category:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Category not found for your restaurant.",
+        )
+
+    target_availability = "AVAILABLE" if request.is_active else "TEMP_UNAVAILABLE"
+    category.is_active = request.is_active
+    category.status = "ACTIVE" if request.is_active else "INACTIVE"
+
+    items_updated = (
+        db.query(MenuItem)
+        .filter(
+            MenuItem.category_id == category.id,
+            MenuItem.restaurant_id == category.restaurant_id,
+            MenuItem.is_deleted.is_(False),
+        )
+        .update(
+            {
+                MenuItem.availability_status: target_availability,
+                MenuItem.updated_at: datetime.now(timezone.utc),
+            },
+            synchronize_session=False,
+        )
+    )
+
+    try:
+        db.commit()
+        db.refresh(category)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to update category availability.",
+        )
+
+    return CategoryAvailabilityResponse(
+        id=category.id,
+        name=category.name,
+        display_order=category.display_order,
+        is_active=category.is_active,
+        items_updated=items_updated,
+        availability_status=target_availability,
+    )
 
 
 @router.delete(
@@ -484,7 +552,6 @@ def create_menu_item(
             .filter(
                 MenuCategory.id == request.category_id,
                 MenuCategory.restaurant_id == restaurant.id,
-                MenuCategory.is_active.is_(True),
                 MenuCategory.is_deleted.is_(False),
             )
             .first()
@@ -497,7 +564,6 @@ def create_menu_item(
             .filter(
                 func.lower(MenuCategory.name) == trimmed_cat.lower(),
                 MenuCategory.restaurant_id == restaurant.id,
-                MenuCategory.is_active.is_(True),
                 MenuCategory.is_deleted.is_(False),
             )
             .first()
@@ -712,7 +778,6 @@ def update_menu_item(
             .filter(
                 MenuCategory.id == request.category_id,
                 MenuCategory.restaurant_id == menu_item.restaurant_id,
-                MenuCategory.is_active.is_(True),
                 MenuCategory.is_deleted.is_(False),
             )
             .first()
@@ -730,7 +795,6 @@ def update_menu_item(
             .filter(
                 func.lower(MenuCategory.name) == trimmed_cat.lower(),
                 MenuCategory.restaurant_id == menu_item.restaurant_id,
-                MenuCategory.is_active.is_(True),
                 MenuCategory.is_deleted.is_(False),
             )
             .first()

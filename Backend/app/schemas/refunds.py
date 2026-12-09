@@ -1,7 +1,7 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -39,7 +39,7 @@ class RefundCreate(BaseModel):
 
 
 class RefundRequestCreate(RefundCreate):
-    order_id: int
+    order_id: Union[UUID, int, str]
     complaint_id: Optional[int] = None
 
 
@@ -47,7 +47,7 @@ class RefundResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     refund_id: int
-    order_id: int
+    order_id: Union[UUID, int, str]
     restaurant_id: Optional[UUID] = None
     complaint_id: Optional[int] = None
     initiated_by_owner_id: Optional[UUID] = None

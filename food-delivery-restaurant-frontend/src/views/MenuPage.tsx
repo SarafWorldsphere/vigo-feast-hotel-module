@@ -12,7 +12,6 @@ import {
   apiCreateMenuImageUploadUrl,
   apiConfirmMenuImageUpload,
   apiUpdateMenuItemImage,
-  uploadFileToPresignedUrl,
   MenuImageContentType,
 } from '@/services/api';
 
@@ -137,6 +136,7 @@ export function MenuPage() {
   const [draggedCategory, setDraggedCategory] = useState<number | null>(null);
   const [dragOverCategory, setDragOverCategory] = useState<number | null>(null);
   const [updatingAvailabilityId, setUpdatingAvailabilityId] = useState<string | null>(null);
+  const [updatingCategoryId, setUpdatingCategoryId] = useState<string | null>(null);
 
   const itemsWithOffersCount = useMemo(() => {
     return menuItems.filter(item => offers.some(off => doesOfferApplyToItem(item, off, categories))).length;
@@ -155,7 +155,7 @@ export function MenuPage() {
       );
       matchesCategory = selectedCat
         ? Boolean(item.category_id && item.category_id === selectedCat.id) ||
-          item.category.trim().toLowerCase() === selectedCat.name.trim().toLowerCase()
+        item.category.trim().toLowerCase() === selectedCat.name.trim().toLowerCase()
         : item.category.trim().toLowerCase() === activeCategory.trim().toLowerCase();
     }
     return matchesSearch && matchesCategory;
@@ -225,6 +225,28 @@ export function MenuPage() {
     await addCategory(name, visible);
     await loadCategories();
     setShowCategoryModal(false);
+  };
+
+  const handleToggleCategoryVisibility = async (cat: Category) => {
+    if (updatingCategoryId === cat.id) return;
+    const nextVisible = !cat.visible;
+    setUpdatingCategoryId(cat.id);
+    try {
+      await toggleCategoryVisible(cat.id);
+      addToast({
+        type: nextVisible ? 'success' : 'info',
+        title: nextVisible ? 'Category items marked Available' : 'Category items marked Not Available',
+        message: cat.name,
+      });
+    } catch (error) {
+      addToast({
+        type: 'error',
+        title: 'Category update failed',
+        message: error instanceof Error ? error.message : 'Please try again',
+      });
+    } finally {
+      setUpdatingCategoryId(null);
+    }
   };
 
   const handleRequestDeleteItem = (itemToDelete: MenuItem) => {
@@ -310,14 +332,17 @@ export function MenuPage() {
                 onDragOver={(e) => handleDragOver(e, index)}
                 onDrop={() => handleDrop(index)}
                 onDragEnd={() => { setDraggedCategory(null); setDragOverCategory(null); }}
-                className={`flex items-center gap-3 p-2.5 rounded-xl transition-all ${
-                  dragOverCategory === index ? 'bg-brand-50 dark:bg-brand-500/10 border-2 border-dashed border-brand-400' : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'
-                } ${draggedCategory === index ? 'opacity-40' : ''}`}
+                className={`flex items-center gap-3 p-2.5 rounded-xl transition-all ${dragOverCategory === index ? 'bg-brand-50 dark:bg-brand-500/10 border-2 border-dashed border-brand-400' : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'
+                  } ${draggedCategory === index ? 'opacity-40' : ''}`}
               >
                 <GripVertical className="w-4 h-4 text-gray-300 dark:text-gray-600 cursor-grab active:cursor-grabbing" />
                 <button
-                  onClick={() => toggleCategoryVisible(cat.id)}
-                  className={`p-1 rounded-lg transition-colors ${cat.visible ? 'text-emerald-500' : 'text-gray-300 dark:text-gray-600'}`}
+                  type="button"
+                  onClick={() => handleToggleCategoryVisibility(cat)}
+                  disabled={updatingCategoryId === cat.id}
+                  title={cat.visible ? 'Mark all items in this category unavailable' : 'Mark all items in this category available'}
+                  aria-label={cat.visible ? `Hide ${cat.name} and mark items unavailable` : `Show ${cat.name} and mark items available`}
+                  className={`p-1 rounded-lg transition-colors disabled:opacity-50 ${cat.visible ? 'text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/10' : 'text-gray-300 dark:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
                 >
                   {cat.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                 </button>
@@ -336,30 +361,27 @@ export function MenuPage() {
         <div className="flex items-center gap-2 overflow-x-auto pb-1 flex-1">
           <button
             onClick={() => setActiveCategory('all')}
-            className={`px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
-              activeCategory === 'all'
-                ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900'
-                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
-            }`}
+            className={`px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${activeCategory === 'all'
+              ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900'
+              : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+              }`}
           >
             All Items
           </button>
           {itemsWithOffersCount > 0 && (
             <button
               onClick={() => setActiveCategory('__offers__')}
-              className={`px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                activeCategory === '__offers__'
-                  ? 'bg-orange-600 text-white shadow-sm'
-                  : 'bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-500/20 border border-orange-200 dark:border-orange-500/30'
-              }`}
+              className={`px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeCategory === '__offers__'
+                ? 'bg-orange-600 text-white shadow-sm'
+                : 'bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-500/20 border border-orange-200 dark:border-orange-500/30'
+                }`}
             >
               <Tag className="w-3.5 h-3.5" />
               On Offer
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                activeCategory === '__offers__'
-                  ? 'bg-white/25 text-white'
-                  : 'bg-orange-200 dark:bg-orange-900/50 text-orange-800 dark:text-orange-300'
-              }`}>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${activeCategory === '__offers__'
+                ? 'bg-white/25 text-white'
+                : 'bg-orange-200 dark:bg-orange-900/50 text-orange-800 dark:text-orange-300'
+                }`}>
                 {itemsWithOffersCount}
               </span>
             </button>
@@ -368,11 +390,10 @@ export function MenuPage() {
             <button
               key={cat.id}
               onClick={() => setActiveCategory(cat.name)}
-              className={`px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
-                activeCategory === cat.name
-                  ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900'
-                  : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
-              }`}
+              className={`px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${activeCategory === cat.name
+                ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900'
+                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+                }`}
             >
               {cat.name}
             </button>
@@ -436,141 +457,141 @@ export function MenuPage() {
                 className="card overflow-hidden hover:shadow-elevated transition-all duration-200 hover:-translate-y-0.5 animate-slide-up group cursor-pointer select-none"
                 style={{ animationDelay: `${i * 30}ms` }}
               >
-              <div className="relative h-32 overflow-hidden">
-                <FoodImage image={item.image_url || item.image} name={item.name} className="w-full h-full" />
-                <div className="absolute top-2 right-2">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleAvailability(item);
-                    }}
-                    disabled={updatingAvailabilityId === item.id}
-                    className={`badge ${avail.bg} ${avail.text} backdrop-blur-sm shadow-sm transition-all hover:scale-105 disabled:opacity-60 disabled:cursor-wait`}
-                  >
-                    {updatingAvailabilityId === item.id ? 'Updating…' : avail.label}
-                  </button>
-                </div>
-                <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-black/50 backdrop-blur-sm rounded-full px-2 py-0.5">
-                  <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                  <span className="text-xs text-white font-medium">{item.rating}</span>
-                </div>
-                {itemOffers.length > 0 && (
-                  <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold text-[10px] px-2 py-0.5 rounded-full shadow-md backdrop-blur-sm">
-                    <Tag className="w-2.5 h-2.5" />
-                    <span>
-                      {bestOffer.discountValue > 0
-                        ? (bestOffer.offerType === 'PERCENTAGE'
+                <div className="relative h-32 overflow-hidden">
+                  <FoodImage image={item.image_url || item.image} name={item.name} className="w-full h-full" />
+                  <div className="absolute top-2 right-2">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleAvailability(item);
+                      }}
+                      disabled={updatingAvailabilityId === item.id}
+                      className={`badge ${avail.bg} ${avail.text} backdrop-blur-sm shadow-sm transition-all hover:scale-105 disabled:opacity-60 disabled:cursor-wait`}
+                    >
+                      {updatingAvailabilityId === item.id ? 'Updating…' : avail.label}
+                    </button>
+                  </div>
+                  <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-black/50 backdrop-blur-sm rounded-full px-2 py-0.5">
+                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                    <span className="text-xs text-white font-medium">{item.rating}</span>
+                  </div>
+                  {itemOffers.length > 0 && (
+                    <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold text-[10px] px-2 py-0.5 rounded-full shadow-md backdrop-blur-sm">
+                      <Tag className="w-2.5 h-2.5" />
+                      <span>
+                        {bestOffer.discountValue > 0
+                          ? (bestOffer.offerType === 'PERCENTAGE'
                             ? `${bestOffer.discountValue}% OFF`
                             : `₹${bestOffer.discountValue} OFF`)
-                        : bestOffer.offerType === 'COMBO'
-                        ? 'COMBO'
-                        : 'OFFER'}
+                          : bestOffer.offerType === 'COMBO'
+                            ? 'COMBO'
+                            : 'OFFER'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className="p-3">
+                  <div className="flex items-start justify-between gap-2 mb-1">
+                    <h4 className="text-sm font-semibold text-gray-900 dark:text-white leading-tight">{item.name}</h4>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingItem(item);
+                        }}
+                        className="text-gray-400 hover:text-brand-500 transition-colors p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
+                        title="Edit dish"
+                        aria-label={`Edit ${item.name}`}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRequestDeleteItem(item);
+                        }}
+                        disabled={isDeletingItem && deletingItem?.id === item.id}
+                        className="text-gray-400 hover:text-red-500 transition-colors p-1 rounded hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-50"
+                        title="Delete dish"
+                        aria-label={`Delete ${item.name}`}
+                      >
+                        {isDeletingItem && deletingItem?.id === item.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-red-500" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-400 dark:text-gray-500 mb-2 line-clamp-1">{item.description}</p>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-baseline gap-1.5">
+                      <p className="text-base font-bold text-gray-900 dark:text-white">
+                        ₹{hasPriceDiscount ? discountedPrice : item.price}
+                      </p>
+                      {hasPriceDiscount && (
+                        <span className="text-xs text-gray-400 dark:text-gray-500 line-through font-medium">
+                          ₹{item.price}
+                        </span>
+                      )}
+                    </div>
+                    <span className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
+                      <Clock className="w-3 h-3" />
+                      {item.prepTime}m
                     </span>
                   </div>
-                )}
-              </div>
-              <div className="p-3">
-                <div className="flex items-start justify-between gap-2 mb-1">
-                  <h4 className="text-sm font-semibold text-gray-900 dark:text-white leading-tight">{item.name}</h4>
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingItem(item);
-                      }}
-                      className="text-gray-400 hover:text-brand-500 transition-colors p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
-                      title="Edit dish"
-                      aria-label={`Edit ${item.name}`}
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleRequestDeleteItem(item);
-                      }}
-                      disabled={isDeletingItem && deletingItem?.id === item.id}
-                      className="text-gray-400 hover:text-red-500 transition-colors p-1 rounded hover:bg-red-50 dark:hover:bg-red-500/10 disabled:opacity-50"
-                      title="Delete dish"
-                      aria-label={`Delete ${item.name}`}
-                    >
-                      {isDeletingItem && deletingItem?.id === item.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-red-500" />
-                      ) : (
-                        <Trash2 className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mb-2 line-clamp-1">{item.description}</p>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-baseline gap-1.5">
-                    <p className="text-base font-bold text-gray-900 dark:text-white">
-                      ₹{hasPriceDiscount ? discountedPrice : item.price}
-                    </p>
-                    {hasPriceDiscount && (
-                      <span className="text-xs text-gray-400 dark:text-gray-500 line-through font-medium">
-                        ₹{item.price}
-                      </span>
-                    )}
-                  </div>
-                  <span className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
-                    <Clock className="w-3 h-3" />
-                    {item.prepTime}m
-                  </span>
-                </div>
-                {item.variants && item.variants.length > 0 && (
-                  <div className="flex items-center gap-1 mt-2 flex-wrap">
-                    {item.variants.map(v => (
-                      <span key={v.name} className="badge px-1.5 py-0.5 text-[10px] bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">
-                        {v.name} ₹{v.price}
-                      </span>
-                    ))}
-                  </div>
-                )}
+                  {item.variants && item.variants.length > 0 && (
+                    <div className="flex items-center gap-1 mt-2 flex-wrap">
+                      {item.variants.map(v => (
+                        <span key={v.name} className="badge px-1.5 py-0.5 text-[10px] bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">
+                          {v.name} ₹{v.price}
+                        </span>
+                      ))}
+                    </div>
+                  )}
 
-                {/* Applied Active Offers Banner */}
-                {itemOffers.length > 0 && (
-                  <div className="mt-2.5 pt-2 border-t border-gray-100 dark:border-gray-800 space-y-1">
-                    {itemOffers.map((off) => {
-                      const discountBadge =
-                        off.offerType === 'PERCENTAGE'
-                          ? `${off.discountValue}% OFF`
-                          : off.discountValue > 0
-                          ? `₹${off.discountValue} OFF`
-                          : off.offerType;
+                  {/* Applied Active Offers Banner */}
+                  {itemOffers.length > 0 && (
+                    <div className="mt-2.5 pt-2 border-t border-gray-100 dark:border-gray-800 space-y-1">
+                      {itemOffers.map((off) => {
+                        const discountBadge =
+                          off.offerType === 'PERCENTAGE'
+                            ? `${off.discountValue}% OFF`
+                            : off.discountValue > 0
+                              ? `₹${off.discountValue} OFF`
+                              : off.offerType;
 
-                      return (
-                        <div
-                          key={off.id}
-                          className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-orange-50 dark:bg-orange-500/10 border border-orange-200/80 dark:border-orange-500/20 text-orange-900 dark:text-orange-200 text-xs"
-                          title={`${off.name} (${discountBadge})`}
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="flex items-center justify-center w-3.5 h-3.5 rounded-full bg-orange-500 text-white text-[8px] font-black shrink-0">
-                              %
-                            </span>
-                            <span className="font-semibold text-[11px] truncate">{off.name}</span>
-                            {off.offerCode && (
-                              <span className="px-1 py-0.2 rounded bg-orange-200/60 dark:bg-orange-900/40 text-[9px] font-mono font-bold text-orange-900 dark:text-orange-200 shrink-0">
-                                {off.offerCode}
+                        return (
+                          <div
+                            key={off.id}
+                            className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-orange-50 dark:bg-orange-500/10 border border-orange-200/80 dark:border-orange-500/20 text-orange-900 dark:text-orange-200 text-xs"
+                            title={`${off.name} (${discountBadge})`}
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="flex items-center justify-center w-3.5 h-3.5 rounded-full bg-orange-500 text-white text-[8px] font-black shrink-0">
+                                %
                               </span>
-                            )}
+                              <span className="font-semibold text-[11px] truncate">{off.name}</span>
+                              {off.offerCode && (
+                                <span className="px-1 py-0.2 rounded bg-orange-200/60 dark:bg-orange-900/40 text-[9px] font-mono font-bold text-orange-900 dark:text-orange-200 shrink-0">
+                                  {off.offerCode}
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-bold text-[11px] text-orange-600 dark:text-orange-400 shrink-0">
+                              {discountBadge}
+                            </span>
                           </div>
-                          <span className="font-bold text-[11px] text-orange-600 dark:text-orange-400 shrink-0">
-                            {discountBadge}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
         </div>
       )}
 
@@ -726,11 +747,10 @@ function AddCategoryModal({ onClose, onSave }: {
                       setName(preset);
                       if (error) setError('');
                     }}
-                    className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                      isSelected
-                        ? 'bg-brand-500 text-white shadow-sm ring-2 ring-brand-500/20'
-                        : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                    }`}
+                    className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${isSelected
+                      ? 'bg-brand-500 text-white shadow-sm ring-2 ring-brand-500/20'
+                      : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                      }`}
                   >
                     {preset}
                   </button>
@@ -1176,11 +1196,10 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              className={`flex items-start gap-3.5 p-3 rounded-xl border transition-all ${
-                isDragging
-                  ? 'border-brand-500 bg-brand-50/50 dark:bg-brand-500/10'
-                  : 'border-gray-200 dark:border-gray-800 bg-gray-50/40 dark:bg-gray-850/40'
-              }`}
+              className={`flex items-start gap-3.5 p-3 rounded-xl border transition-all ${isDragging
+                ? 'border-brand-500 bg-brand-50/50 dark:bg-brand-500/10'
+                : 'border-gray-200 dark:border-gray-800 bg-gray-50/40 dark:bg-gray-850/40'
+                }`}
             >
               {/* Preview Thumbnail */}
               <div className="relative w-20 h-20 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center overflow-hidden shrink-0 border border-gray-200 dark:border-gray-700 shadow-inner">
@@ -1343,11 +1362,10 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
                   <button
                     key={opt.value}
                     onClick={() => setFoodType(opt.value)}
-                    className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                      foodType === opt.value
-                        ? 'bg-brand-500 text-white'
-                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
-                    }`}
+                    className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${foodType === opt.value
+                      ? 'bg-brand-500 text-white'
+                      : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+                      }`}
                   >
                     <Icon className="w-4 h-4" />
                     {opt.label}
@@ -1365,11 +1383,10 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
                 <button
                   key={a}
                   onClick={() => toggleAllergen(a)}
-                  className={`badge px-2.5 py-1.5 text-xs transition-all ${
-                    allergens.includes(a)
-                      ? 'bg-brand-500 text-white'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400'
-                  }`}
+                  className={`badge px-2.5 py-1.5 text-xs transition-all ${allergens.includes(a)
+                    ? 'bg-brand-500 text-white'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400'
+                    }`}
                 >
                   {a}
                 </button>
@@ -1385,11 +1402,10 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
                 <button
                   key={opt.value}
                   onClick={() => setAvailability(opt.value)}
-                  className={`px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                    availability === opt.value
-                      ? 'bg-brand-500 text-white'
-                      : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
-                  }`}
+                  className={`px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${availability === opt.value
+                    ? 'bg-brand-500 text-white'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+                    }`}
                 >
                   {opt.label}
                 </button>
@@ -1605,12 +1621,12 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
                   {uploadStage === 'uploading'
                     ? `Uploading (${uploadProgress}%)...`
                     : uploadStage === 'confirming'
-                    ? 'Confirming...'
-                    : uploadStage === 'requesting-url'
-                    ? 'Preparing...'
-                    : isAdd
-                    ? 'Adding Item...'
-                    : 'Saving...'}
+                      ? 'Confirming...'
+                      : uploadStage === 'requesting-url'
+                        ? 'Preparing...'
+                        : isAdd
+                          ? 'Adding Item...'
+                          : 'Saving...'}
                 </span>
               </>
             ) : error ? (

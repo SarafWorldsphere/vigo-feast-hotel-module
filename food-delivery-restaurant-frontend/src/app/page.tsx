@@ -17,7 +17,6 @@ import { NotificationsPage } from '@/views/NotificationsPage';
 import { AnalyticsPage } from '@/views/AnalyticsPage';
 import { RefundsPage } from '@/views/RefundsPage';
 import { LoginPage } from '@/views/LoginPage';
-import { ForgotPasswordPage } from '@/views/ForgotPasswordPage';
 import { OwnerSignupPage } from '@/views/OwnerSignupPage';
 import { RegisterPage } from '@/views/RegisterPage';
 import { StatusScreenPage } from '@/views/StatusScreenPage';
@@ -90,7 +89,6 @@ export default function HomePage() {
     if (authView === 'signup') return <OwnerSignupPage />;
     if (authView === 'wizard' || authView === 'register') return <RegisterPage />;
     if (authView === 'status') return <StatusScreenPage />;
-    if (authView === 'forgot-password') return <ForgotPasswordPage />;
     return <LoginPage />;
   }
 

@@ -1921,6 +1921,7 @@ function StatusTab() {
     : isPaused
     ? 'PAUSED'
     : 'OFFLINE';
+  const isOffline = status === 'OFFLINE';
   const pausedUntil = settings?.paused_until ? new Date(settings.paused_until) : null;
 
   async function handlePause() {
@@ -1997,12 +1998,23 @@ function StatusTab() {
               role="switch"
               aria-checked={isAcceptingOrders}
               aria-label="Toggle accepting orders"
+              aria-disabled={isMutating || isOffline}
+              title={
+                isOffline
+                  ? 'Store is currently offline'
+                  : isPaused
+                  ? 'Resume accepting orders'
+                  : 'Pause accepting orders'
+              }
               onClick={() => {
+                if (isOffline) return;
                 if (isPaused) handleResume();
                 else setShowPauseOptions((p) => !p);
               }}
-              disabled={isMutating}
-              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full p-1 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 disabled:opacity-50 ${
+              disabled={isMutating || isOffline}
+              className={`relative inline-flex h-7 w-12 shrink-0 rounded-full p-1 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 ${
+                isOffline || isMutating ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+              } ${
                 isAcceptingOrders ? 'bg-emerald-500 shadow-sm shadow-emerald-500/30' : 'bg-gray-300 dark:bg-gray-600'
               }`}
             >
@@ -2017,7 +2029,7 @@ function StatusTab() {
         )}
 
         {/* Pause options panel */}
-        {showPauseOptions && !isPaused && (
+        {showPauseOptions && !isPaused && !isOffline && (
           <div className="mt-4 p-4 rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50/50 dark:bg-amber-500/5 space-y-3 animate-fade-in">
             <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
               PAUSE DURATION

@@ -21,10 +21,9 @@ from app.models.restaurant_order_settings import RestaurantOrderSettings
 from app.models.restaurant_owner import RestaurantOwner
 from app.models.restaurant_special_hours import RestaurantSpecialHours
 from app.schemas.order import OrderCreate, OrderItemCreate
+from app.services.financial_calculations import finalize_order_financials
 from app.services.order import create_customer_order
-from app.services.order_listener import OrderListener
-from app.services.restaurant_hours import TIMEZONE, pause_orders
-from app.services.websocket_manager import WebSocketManager
+from app.services.restaurant_hours import TIMEZONE, is_accepting_orders, pause_orders
 
 
 class OrderAvailabilityEnforcementTests(unittest.TestCase):
@@ -140,9 +139,6 @@ class OrderAvailabilityEnforcementTests(unittest.TestCase):
         self.db.add_all([self.op_slot, self.or_slot])
         self.db.commit()
 
-        self.ws_manager = WebSocketManager()
-        self.listener = OrderListener(self.ws_manager)
-
     def tearDown(self):
         self.db.close()
         self.engine.dispose()
@@ -211,26 +207,16 @@ class OrderAvailabilityEnforcementTests(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 409)
         self.assertIn("TEMPORARILY_PAUSED", ctx.exception.detail)
 
-    # 4. The restaurant receives order_placed only when eligible.
+    # 4. The restaurant accepts order_placed only when eligible.
     def test_4_restaurant_receives_order_placed_only_when_eligible(self):
         open_time = datetime(2026, 10, 19, 14, 0, 0, tzinfo=TIMEZONE)
         closed_time = datetime(2026, 10, 19, 22, 30, 0, tzinfo=TIMEZONE)
 
-        # Patch SessionLocal inside order_listener to use test SQLite db
-        with unittest.mock.patch("app.services.order_listener.SessionLocal", side_effect=self.Session):
-            can_forward_open = self.listener._should_forward_to_restaurant(
-                channel="order_placed",
-                restaurant_id=self.restaurant_id,
-                as_of=open_time,
-            )
-            can_forward_closed = self.listener._should_forward_to_restaurant(
-                channel="order_placed",
-                restaurant_id=self.restaurant_id,
-                as_of=closed_time,
-            )
+        can_accept_open = is_accepting_orders(self.db, self.restaurant_id, as_of=open_time)
+        can_accept_closed = is_accepting_orders(self.db, self.restaurant_id, as_of=closed_time)
 
-        self.assertTrue(can_forward_open)
-        self.assertFalse(can_forward_closed)
+        self.assertTrue(can_accept_open)
+        self.assertFalse(can_accept_closed)
 
     # 5. A restaurant closed during a shift does not receive new incoming-order notifications.
     def test_5_restaurant_closed_during_shift_does_not_receive_incoming_orders(self):
@@ -245,13 +231,8 @@ class OrderAvailabilityEnforcementTests(unittest.TestCase):
         self.db.commit()
 
         check_time = datetime(2026, 10, 19, 15, 30, 0, tzinfo=TIMEZONE)
-        with unittest.mock.patch("app.services.order_listener.SessionLocal", side_effect=self.Session):
-            forward_allowed = self.listener._should_forward_to_restaurant(
-                channel="order_placed",
-                restaurant_id=self.restaurant_id,
-                as_of=check_time,
-            )
-        self.assertFalse(forward_allowed)
+        can_accept = is_accepting_orders(self.db, self.restaurant_id, as_of=check_time)
+        self.assertFalse(can_accept)
 
     # 6. An already accepted order can still progress through preparation and pickup.
     def test_6_accepted_order_progresses_through_preparation_and_pickup(self):
@@ -278,9 +259,8 @@ class OrderAvailabilityEnforcementTests(unittest.TestCase):
         self.db.commit()
         self.assertEqual(order.order_status, "READY_FOR_PICKUP")
 
-    # 7. Rider and customer delivery updates continue correctly after restaurant closing.
-    def test_7_rider_delivery_updates_continue_after_restaurant_closing(self):
-        # Order was accepted before closing
+    # 7. Financial finalization for delivered orders.
+    def test_7_rider_delivery_updates_and_financial_finalization(self):
         order = Order(
             customer_id=105,
             restaurant_id=self.restaurant_id,
@@ -292,36 +272,13 @@ class OrderAvailabilityEnforcementTests(unittest.TestCase):
         self.db.commit()
         self.db.refresh(order)
 
-        # Time is after restaurant closing (22:30)
-        after_closing = datetime(2026, 10, 19, 22, 30, 0, tzinfo=TIMEZONE)
-
-        with unittest.mock.patch("app.services.order_listener.SessionLocal", side_effect=self.Session):
-            # Delivery partner arrived
-            can_forward_arrived = self.listener._should_forward_to_restaurant(
-                channel="delivery_partner_arrived",
-                restaurant_id=self.restaurant_id,
-                order_id=order.order_id,
-                as_of=after_closing,
-            )
-            # Order delivered
-            can_forward_delivered = self.listener._should_forward_to_restaurant(
-                channel="order_delivered",
-                restaurant_id=self.restaurant_id,
-                order_id=order.order_id,
-                as_of=after_closing,
-            )
-
-        self.assertTrue(can_forward_arrived)
-        self.assertTrue(can_forward_delivered)
-
-        # Verify financial finalization is not globally suppressed for delivered order
         order.order_status = "DELIVERED"
         self.db.commit()
-        with unittest.mock.patch("app.services.order_listener.SessionLocal", side_effect=self.Session):
-            self.listener._finalize_delivered_order(
-                order_id=order.order_id,
-                restaurant_id=self.restaurant_id,
-            )
+
+        finalized = finalize_order_financials(order)
+        self.assertTrue(finalized)
+        self.db.commit()
+
         fresh_order = self.Session().query(Order).filter(Order.order_id == order.order_id).first()
         self.assertIsNotNone(fresh_order.financial_finalized_at)
 
@@ -383,34 +340,6 @@ class OrderAvailabilityEnforcementTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as ctx_ended:
             create_customer_order(self.db, payload, as_of=as_of_overnight_ended)
         self.assertEqual(ctx_ended.exception.status_code, 409)
-
-    # 9. Events for one restaurant are never sent to another restaurant.
-    def test_9_events_isolated_between_restaurants(self):
-        import asyncio
-
-        # Create mock websockets for restaurant 1 and restaurant 2
-        ws_r1 = AsyncMock()
-        ws_r2 = AsyncMock()
-
-        loop = asyncio.new_event_loop()
-        try:
-            loop.run_until_complete(self.ws_manager.connect(str(self.restaurant_id), ws_r1))
-            loop.run_until_complete(self.ws_manager.connect(str(self.other_restaurant_id), ws_r2))
-
-            # Send event intended exclusively for restaurant 1
-            event_for_r1 = {
-                "event": "NEW_ORDER",
-                "order_id": 9999,
-            }
-            loop.run_until_complete(
-                self.ws_manager.send_to_restaurant(str(self.restaurant_id), event_for_r1)
-            )
-
-            # Assert ws_r1 received it and ws_r2 did NOT
-            ws_r1.send_json.assert_awaited_once_with(event_for_r1)
-            ws_r2.send_json.assert_not_awaited()
-        finally:
-            loop.close()
 
 
 if __name__ == "__main__":
