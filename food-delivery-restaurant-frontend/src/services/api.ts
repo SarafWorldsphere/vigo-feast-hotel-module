@@ -2569,4 +2569,23 @@ export async function apiMarkAllNotificationsRead(): Promise<ReadAllNotification
   );
 }
 
+// ==================================================
+// REALTIME GATEWAY AUTHENTICATION
+// ==================================================
+
+export interface RealtimeTokenResponse {
+  token: string;
+  expires_in: number;
+  restaurant_id: string;
+}
+
+export async function apiGetRealtimeToken(): Promise<RealtimeTokenResponse> {
+  return request<RealtimeTokenResponse>(
+    '/api/v1/realtime/token',
+    {
+      method: 'POST',
+    }
+  );
+}
+
 

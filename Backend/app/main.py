@@ -18,6 +18,7 @@ from app.api.v1.routes.complaints import router as complaints_router
 from app.api.v1.routes.refunds import router as refunds_router
 from app.api.v1.routes.razorpay_webhooks import router as razorpay_webhooks_router
 from app.api.v1.routes.notifications import router as notifications_router
+from app.api.v1.routes.realtime import router as realtime_router
 from app.api.v1.routes import restaurant_hours
 import asyncio
 from contextlib import asynccontextmanager
@@ -166,6 +167,11 @@ app.include_router(
 
 app.include_router(
     notifications_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    realtime_router,
     prefix="/api/v1",
 )
 

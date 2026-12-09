@@ -61,6 +61,7 @@ import {
   apiResumeOrders,
   apiGetRestaurantAvailability,
   apiGetUnreadNotificationCount,
+  apiGetRealtimeToken,
   OrderSettingsResponse,
   PauseOrdersInput,
   RestaurantAvailabilityResponse,
@@ -572,7 +573,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Realtime Gateway Socket.IO connection
   useEffect(() => {
-    if (!restaurantId) return;
+    if (!restaurantId || !isAuthenticated) return;
+
+    let disposed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     // Realtime Gateway URL (port 16005)
     const gatewayUrl =
@@ -585,12 +589,106 @@ export function AppProvider({ children }: { children: ReactNode }) {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 1000,
+      autoConnect: false,
+
+      auth: async (callback) => {
+        try {
+          const response = await apiGetRealtimeToken();
+
+          if (disposed) return;
+
+          if (String(response.restaurant_id) !== String(restaurantId)) {
+            throw new Error('Restaurant authorization mismatch');
+          }
+
+          callback({
+            token: response.token,
+          });
+        } catch (error) {
+          if (disposed) return;
+
+          console.error('Failed to obtain realtime token:', error);
+
+          callback({
+            token: '',
+          });
+        }
+      },
     });
 
+    const scheduleReconnect = (delay = 5000) => {
+      if (disposed || retryTimer !== null) return;
+
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+
+        if (!disposed && !socket.connected && !socket.active) {
+          socket.connect();
+        }
+      }, delay);
+    };
+
     socket.on('connect', () => {
+      if (disposed) return;
+
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+
       console.log('Connected to Realtime Gateway:', socket.id);
-      // Join restaurant-specific room
-      socket.emit('join_room', { room: `restaurant:${restaurantId}` });
+
+      socket.timeout(5000).emit(
+        'join_room',
+        { room: `restaurant:${restaurantId}` },
+        (
+          error: Error | null,
+          response?: {
+            status: string;
+            joined?: string;
+            message?: string;
+          }
+        ) => {
+          if (disposed || !socket.connected) return;
+
+          if (error || response?.status !== 'ok') {
+            console.error('Failed to join restaurant room:', error || response);
+
+            socket.disconnect();
+            scheduleReconnect();
+            return;
+          }
+
+          console.log('Joined authorized restaurant room:', response.joined);
+
+          // Recover updates missed during disconnection
+          void loadOrders();
+          void loadDeliveries();
+        }
+      );
+    });
+
+    socket.on('disconnect', (reason) => {
+      if (disposed) return;
+
+      console.warn('Realtime Gateway disconnected:', reason);
+
+      // Server-initiated disconnection, including token expiry
+      if (reason === 'io server disconnect') {
+        scheduleReconnect(1000);
+      }
+    });
+
+    socket.on('connect_error', (error) => {
+      if (disposed) return;
+
+      console.error('Realtime connection error:', error.message);
+
+      // Retry authentication failures manually.
+      // Network failures are handled by Socket.IO.
+      if (!socket.active) {
+        scheduleReconnect();
+      }
     });
 
     // Listen for incoming order events
@@ -716,12 +814,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
       void loadOrders();
     });
 
-    // Cleanup on unmount or restaurant switch
+    // Establish connection after registering all event listeners
+    socket.connect();
+
+    // Cleanup on unmount, logout or restaurant switch
     return () => {
-      socket.emit('leave_room', { room: `restaurant:${restaurantId}` });
+      disposed = true;
+
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+
+      socket.removeAllListeners();
       socket.disconnect();
     };
-  }, [restaurantId, playNotificationSound, setUnreadNotificationCount, loadOrders, loadDeliveries, addToast]);
+  }, [
+    restaurantId,
+    isAuthenticated,
+    playNotificationSound,
+    setUnreadNotificationCount,
+    loadOrders,
+    loadDeliveries,
+    addToast,
+  ]);
 
   // Silent token refresh using backend /api/v1/auth/refresh
   const refreshToken = useCallback(async () => {

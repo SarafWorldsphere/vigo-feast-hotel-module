@@ -1,9 +1,12 @@
 import os
 import httpx
 from typing import Any, Dict
+from dotenv import load_dotenv
 
-REALTIME_GATEWAY_URL = os.getenv("REALTIME_GATEWAY_URL", "http://localhost:16005")
-REALTIME_GATEWAY_SECRET = os.getenv("REALTIME_GATEWAY_SECRET", "vigofeast-realtime-secret-key-2026")
+load_dotenv()
+
+REALTIME_GATEWAY_URL = os.environ["REALTIME_GATEWAY_URL"].rstrip("/")
+REALTIME_GATEWAY_SECRET = os.environ["REALTIME_GATEWAY_SECRET"]
 
 
 def publish_to_restaurant(restaurant_id: str, event: str, data: Dict[str, Any]):
@@ -22,7 +25,12 @@ def publish_to_restaurant(restaurant_id: str, event: str, data: Dict[str, Any]):
             "Content-Type": "application/json",
         }
         with httpx.Client(timeout=2.0) as client:
-            client.post(f"{REALTIME_GATEWAY_URL}/publish", json=payload, headers=headers)
+            response = client.post(
+                f"{REALTIME_GATEWAY_URL}/publish",
+                json=payload,
+                headers=headers,
+            )
+            response.raise_for_status()
     except Exception as exc:
         # Non-blocking: gateway offline must never fail order placement or business transactions
         print(f"RealtimeGateway warning: could not publish {event} for restaurant {restaurant_id}: {exc}")
@@ -42,7 +50,12 @@ def publish_to_order(order_id: str, event: str, data: Dict[str, Any]):
             "Content-Type": "application/json",
         }
         with httpx.Client(timeout=2.0) as client:
-            client.post(f"{REALTIME_GATEWAY_URL}/publish", json=payload, headers=headers)
+            response = client.post(
+                f"{REALTIME_GATEWAY_URL}/publish",
+                json=payload,
+                headers=headers,
+            )
+            response.raise_for_status()
     except Exception as exc:
         print(f"RealtimeGateway warning: could not publish {event} for order {order_id}: {exc}")
 
@@ -61,7 +74,12 @@ def publish_to_customer(customer_id: str, event: str, data: Dict[str, Any]):
             "Content-Type": "application/json",
         }
         with httpx.Client(timeout=2.0) as client:
-            client.post(f"{REALTIME_GATEWAY_URL}/publish", json=payload, headers=headers)
+            response = client.post(
+                f"{REALTIME_GATEWAY_URL}/publish",
+                json=payload,
+                headers=headers,
+            )
+            response.raise_for_status()
     except Exception as exc:
         print(f"RealtimeGateway warning: could not publish {event} for customer {customer_id}: {exc}")
 
