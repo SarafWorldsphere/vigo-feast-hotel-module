@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Time,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import INET, UUID
 from sqlalchemy.orm import relationship
@@ -36,7 +37,10 @@ class Order(Base):
     )
     order_number = Column(
         String(100),
-        nullable=True,
+        nullable=False,
+        server_default=text(
+            "'ORD-'::text || nextval('vgf_orders_order_id_seq'::regclass)::text"
+        ),
     )
 
     customer_id = Column(
