@@ -2522,4 +2522,21 @@ export async function apiGetRealtimeToken(): Promise<RealtimeTokenResponse> {
   );
 }
 
+/** PATCH /api/v1/menu/items/{item_id}/image */
+export async function apiUpdateMenuItemImage(
+  itemId: string,
+  objectKey: string
+): Promise<MenuItemResponse> {
+  return request<MenuItemResponse>(
+    `/api/v1/menu/items/${encodeURIComponent(itemId)}/image`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        object_key: objectKey,
+      }),
+    }
+  );
+}
+
+
 

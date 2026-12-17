@@ -12,6 +12,7 @@ import {
   apiCreateMenuImageUploadUrl,
   apiConfirmMenuImageUpload,
   apiUpdateMenuItemImage,
+  uploadFileToPresignedUrl,
   MenuImageContentType,
 } from '@/services/api';
 
