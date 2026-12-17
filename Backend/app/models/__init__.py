@@ -30,4 +30,3 @@ from app.models.restaurant_order_settings import RestaurantOrderSettings
 from app.models.restaurant_notifications import RestaurantNotification
 from app.models.media_upload import MediaUpload
 from app.models.registration_document_upload import RegistrationDocumentUpload
-from app.models.password_reset_token import PasswordResetToken

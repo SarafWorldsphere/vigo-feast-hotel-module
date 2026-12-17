@@ -8,6 +8,7 @@ class DeliveryPartner(Base):
     __tablename__ = "vgf_delivery_partners"
 
     partner_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    rider_id = Column(BigInteger, nullable=True)
     franchisee_id = Column(UUID(as_uuid=True), nullable=True)
     full_name = Column(String(255), nullable=True)
     mobile_number = Column(String(50), nullable=True)

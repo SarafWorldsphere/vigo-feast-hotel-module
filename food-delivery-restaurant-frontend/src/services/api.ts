@@ -3,6 +3,7 @@
 import type { Offer, OfferType, OfferStatus } from '@/data/mockData';
 import type { Order, OrderStatus } from '@/types/order';
 import type { Delivery, DeliveryStage, DeliveryPartner } from '@/types/delivery';
+import type { RiderTrackingResponse } from '@/types/riderTracking';
 
 export const API_BASE_URL =
   (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_API_URL) ||
@@ -300,86 +301,6 @@ export async function apiRegisterOwner(payload: OwnerRegisterRequest): Promise<O
     setAuthToken(res.access_token);
   }
   return res;
-}
-
-export interface ForgotPasswordRequestOtpPayload {
-  phone: string;
-  language?: 'en' | 'hi' | 'te';
-}
-
-export interface ForgotPasswordRequestOtpResponse {
-  message: string;
-  request_id: string;
-}
-
-export interface ForgotPasswordVerifyOtpPayload {
-  phone: string;
-  request_id: string;
-  otp: string;
-}
-
-export interface ForgotPasswordVerifyOtpResponse {
-  message: string;
-  reset_token: string;
-  expires_in: number;
-}
-
-export interface ForgotPasswordResetPayload {
-  reset_token: string;
-  new_password: string;
-  confirm_password: string;
-}
-
-export interface ForgotPasswordResetResponse {
-  message: string;
-}
-
-/**
- * POST /api/v1/auth/forgot-password/request-otp
- * Step 1: Requests an SMS OTP for password reset
- */
-export async function apiForgotPasswordRequestOtp(
-  payload: ForgotPasswordRequestOtpPayload
-): Promise<ForgotPasswordRequestOtpResponse> {
-  return request<ForgotPasswordRequestOtpResponse>(
-    '/api/v1/auth/forgot-password/request-otp',
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }
-  );
-}
-
-/**
- * POST /api/v1/auth/forgot-password/verify-otp
- * Step 2: Verifies the 6-digit OTP and retrieves a temporary password reset token
- */
-export async function apiForgotPasswordVerifyOtp(
-  payload: ForgotPasswordVerifyOtpPayload
-): Promise<ForgotPasswordVerifyOtpResponse> {
-  return request<ForgotPasswordVerifyOtpResponse>(
-    '/api/v1/auth/forgot-password/verify-otp',
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }
-  );
-}
-
-/**
- * POST /api/v1/auth/forgot-password/reset
- * Step 3: Resets the password using the verified reset token
- */
-export async function apiForgotPasswordReset(
-  payload: ForgotPasswordResetPayload
-): Promise<ForgotPasswordResetResponse> {
-  return request<ForgotPasswordResetResponse>(
-    '/api/v1/auth/forgot-password/reset',
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }
-  );
 }
 
 /**
@@ -1226,6 +1147,19 @@ export async function apiGetDelivery(orderId: string | number): Promise<BackendD
   return request<BackendDelivery>(`/api/v1/deliveries/${encodeURIComponent(orderId)}`, {
     method: 'GET',
   });
+}
+
+/** GET /api/v1/deliveries/{order_id}/tracking */
+export async function apiGetRiderTracking(
+  orderId: string | number
+): Promise<RiderTrackingResponse> {
+  return request<RiderTrackingResponse>(
+    `/api/v1/deliveries/${encodeURIComponent(orderId)}/tracking`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+    }
+  );
 }
 
 // ===== Offers API =====

@@ -1,10 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useApp } from '@/context/AppContext';
+import { useApp, type RealtimeConnectionStatus } from '@/context/AppContext';
 import { Delivery, DeliveryStage, deliveryStageOrder, deliveryStageConfig } from '@/types/delivery';
 import { PageSkeleton } from '@/components/ui/Skeletons';
+import { RiderTrackingMap } from '@/components/delivery/RiderTrackingMap';
 import {
   X, Clock, MapPin, Phone, Star, Bike, Navigation, ArrowRight,
   AlertTriangle, RefreshCw, Truck, CheckCircle2, ChevronRight, Package,
+  Wifi, WifiOff, Loader2,
 } from 'lucide-react';
 
 const stageTabs: { id: DeliveryStage | 'ALL'; label: string }[] = [
@@ -35,8 +37,60 @@ function isToday(dateStr?: string | null): boolean {
   );
 }
 
+const realtimeStatusConfig: Record<
+  RealtimeConnectionStatus,
+  {
+    label: string;
+    containerClass: string;
+    dotClass: string;
+  }
+> = {
+  CONNECTED: {
+    label: 'Live updates via WebSocket',
+    containerClass:
+      'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20',
+    dotClass: 'bg-emerald-500',
+  },
+  CONNECTING: {
+    label: 'Connecting to realtime gateway...',
+    containerClass:
+      'bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20',
+    dotClass: 'bg-blue-500 animate-pulse',
+  },
+  RECONNECTING: {
+    label: 'Reconnecting to realtime gateway...',
+    containerClass:
+      'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20',
+    dotClass: 'bg-amber-500 animate-pulse',
+  },
+  DISCONNECTED: {
+    label: 'Realtime updates unavailable',
+    containerClass:
+      'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700',
+    dotClass: 'bg-gray-400 dark:bg-gray-500',
+  },
+};
+
+function RealtimeConnectionIndicator({ status }: { status: RealtimeConnectionStatus }) {
+  const cfg = realtimeStatusConfig[status];
+  return (
+    <span
+      role="status"
+      aria-live="polite"
+      className={`inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full border text-xs font-medium transition-colors ${cfg.containerClass}`}
+    >
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${cfg.dotClass}`} />
+      {status === 'CONNECTED' && <Wifi className="w-3.5 h-3.5 shrink-0" />}
+      {status === 'CONNECTING' && <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />}
+      {status === 'RECONNECTING' && <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin" />}
+      {status === 'DISCONNECTED' && <WifiOff className="w-3.5 h-3.5 shrink-0" />}
+      <span>{cfg.label}</span>
+    </span>
+  );
+}
+
 export function DeliveryPage() {
-  const { deliveries, loadDeliveries, addToast, isOnline } = useApp();
+  const { deliveries, loadDeliveries, addToast, isOnline, realtimeConnectionStatus } = useApp();
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<DeliveryStage | 'ALL'>('ALL');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -208,6 +262,7 @@ export function DeliveryPage() {
       {selectedDelivery && (
         <DeliveryDrawer
           delivery={selectedDelivery}
+          realtimeConnectionStatus={realtimeConnectionStatus}
           onClose={() => setSelectedId(null)}
         />
       )}
@@ -312,7 +367,27 @@ function DeliveryCard({ delivery, index, onClick }: { delivery: Delivery; index:
   );
 }
 
-function DeliveryDrawer({ delivery, onClose }: { delivery: Delivery; onClose: () => void }) {
+function DeliveryDrawer({
+  delivery,
+  realtimeConnectionStatus,
+  onClose,
+}: {
+  delivery: Delivery;
+  realtimeConnectionStatus: RealtimeConnectionStatus;
+  onClose: () => void;
+}) {
+  const [showTracking, setShowTracking] = useState(false);
+
+  const canTrackRider = [
+    'ASSIGNED',
+    'ARRIVING',
+    'ARRIVED',
+  ].includes(delivery.stage);
+
+  useEffect(() => {
+    setShowTracking(false);
+  }, [delivery.orderId, delivery.assignmentId, canTrackRider]);
+
   useEffect(() => {
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = ''; };
@@ -451,6 +526,35 @@ function DeliveryDrawer({ delivery, onClose }: { delivery: Delivery; onClose: ()
             </div>
           )}
 
+          {/* Rider Location Tracking */}
+          {canTrackRider && (
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowTracking((prev) => !prev)}
+                className="w-full flex items-center justify-center gap-2
+                           rounded-xl px-4 py-3 text-sm font-semibold
+                           bg-blue-50 text-blue-700 hover:bg-blue-100
+                           dark:bg-blue-500/10 dark:text-blue-400
+                           dark:hover:bg-blue-500/20 transition-colors"
+              >
+                <MapPin className="w-4 h-4" />
+
+                {showTracking
+                  ? 'Hide Rider Location'
+                  : 'Track Rider'}
+              </button>
+
+              {showTracking && (
+                <RiderTrackingMap
+                  key={`${delivery.orderId}-${delivery.assignmentId ?? ''}`}
+                  orderId={delivery.orderId}
+                  enabled={canTrackRider}
+                />
+              )}
+            </div>
+          )}
+
           {/* Address */}
           <div className="card p-4">
             <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">CUSTOMER & DELIVERY ADDRESS</h3>
@@ -468,12 +572,17 @@ function DeliveryDrawer({ delivery, onClose }: { delivery: Delivery; onClose: ()
         </div>
 
         {/* Footer actions */}
-        <div className="bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 p-4 shrink-0 text-center text-sm text-gray-400 dark:text-gray-500">
-          {delivery.stage === 'DELIVERED'
-            ? 'Delivery completed'
-            : delivery.stage === 'WAITING_FOR_PARTNER'
-            ? 'Waiting for partner assignment...'
-            : 'In progress — updates live via WebSocket'}
+        <div className="bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 p-4 shrink-0 flex flex-col items-center justify-center gap-2 text-center text-sm text-gray-400 dark:text-gray-500">
+          {delivery.stage === 'DELIVERED' ? (
+            <span>Delivery completed</span>
+          ) : (
+            <>
+              {delivery.stage === 'WAITING_FOR_PARTNER' && (
+                <span>Waiting for partner assignment...</span>
+              )}
+              <RealtimeConnectionIndicator status={realtimeConnectionStatus} />
+            </>
+          )}
         </div>
       </div>
     </div>

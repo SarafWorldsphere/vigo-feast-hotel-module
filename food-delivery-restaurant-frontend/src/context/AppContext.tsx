@@ -69,6 +69,11 @@ import {
 
 export type Page = 'dashboard' | 'orders' | 'menu' | 'delivery' | 'earnings' | 'refunds' | 'analytics' | 'offers' | 'reviews' | 'notifications' | 'settings';
 export type AuthView = 'login' | 'signup' | 'wizard' | 'status' | 'register';
+export type RealtimeConnectionStatus =
+  | 'DISCONNECTED'
+  | 'CONNECTING'
+  | 'CONNECTED'
+  | 'RECONNECTING';
 
 export interface OwnerSession {
   id: string;
@@ -110,6 +115,7 @@ interface AppState {
   submitRegistration: (payload: RegistrationSubmitRequest) => Promise<void>;
   refreshToken: () => Promise<void>;
   isOnline: boolean;
+  realtimeConnectionStatus: RealtimeConnectionStatus;
   toggleOnline: () => void;
   goOfflineFor: (minutes: number) => void;
   offlineUntil: Date | null;
@@ -214,6 +220,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [statusDetails, setStatusDetails] = useState<RegistrationStatusResponse | null>(null);
 
   const [isOnline, setIsOnline] = useState(true);
+  const [realtimeConnectionStatus, setRealtimeConnectionStatus] =
+    useState<RealtimeConnectionStatus>('DISCONNECTED');
   const [offlineUntil, setOfflineUntil] = useState<Date | null>(null);
   const [offlineReason, setOfflineReason] = useState('');
   const [orderSettings, setOrderSettings] = useState<OrderSettingsResponse | null>(null);
@@ -573,10 +581,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Realtime Gateway Socket.IO connection
   useEffect(() => {
-    if (!restaurantId || !isAuthenticated) return;
+    if (!restaurantId || !isAuthenticated) {
+      setRealtimeConnectionStatus('DISCONNECTED');
+      return;
+    }
+
+    const MANUAL_RETRY_BASE_DELAY_MS = 1000;
+    const MANUAL_RETRY_MAX_DELAY_MS = 30000;
+    const ERROR_LOG_COOLDOWN_MS = 30000;
 
     let disposed = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let manualRetryAttempt = 0;
+    let lastErrorLogs: Record<string, { message: string; timestamp: number }> = {};
+
+    const logRateLimitedError = (
+      category: 'token' | 'connect_error' | 'join_room',
+      message: string
+    ) => {
+      const now = Date.now();
+      const previous = lastErrorLogs[category];
+
+      if (
+        previous &&
+        previous.message === message &&
+        now - previous.timestamp < ERROR_LOG_COOLDOWN_MS
+      ) {
+        return;
+      }
+
+      lastErrorLogs[category] = { message, timestamp: now };
+      console.error(message);
+    };
+
+    setRealtimeConnectionStatus('CONNECTING');
 
     // Realtime Gateway URL (port 16005)
     const gatewayUrl =
@@ -588,7 +626,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const socket: Socket = io(gatewayUrl, {
       transports: ['websocket', 'polling'],
       reconnection: true,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 30000,
+      randomizationFactor: 0.5,
       autoConnect: false,
 
       auth: async (callback) => {
@@ -607,7 +648,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         } catch (error) {
           if (disposed) return;
 
-          console.error('Failed to obtain realtime token:', error);
+          const reason =
+            error instanceof Error ? error.message : 'Unknown token error';
+          logRateLimitedError(
+            'token',
+            `Failed to obtain realtime token: ${reason}`
+          );
+          setRealtimeConnectionStatus('RECONNECTING');
 
           callback({
             token: '',
@@ -616,13 +663,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
     });
 
-    const scheduleReconnect = (delay = 5000) => {
-      if (disposed || retryTimer !== null) return;
+    const scheduleReconnect = (initialDelayMs?: number) => {
+      if (
+        disposed ||
+        retryTimer !== null ||
+        socket.connected ||
+        socket.active
+      ) {
+        return;
+      }
+
+      setRealtimeConnectionStatus('RECONNECTING');
+
+      const baseDelay =
+        manualRetryAttempt === 0 && initialDelayMs !== undefined
+          ? initialDelayMs
+          : MANUAL_RETRY_BASE_DELAY_MS;
+
+      const exponentialDelay = Math.min(
+        MANUAL_RETRY_MAX_DELAY_MS,
+        baseDelay * Math.pow(2, manualRetryAttempt)
+      );
+
+      // Bounded randomized jitter (+/- 25%, clamped to [1000ms, 30000ms])
+      const jitterFactor = 0.75 + Math.random() * 0.5;
+      const delay = Math.min(
+        MANUAL_RETRY_MAX_DELAY_MS,
+        Math.max(
+          MANUAL_RETRY_BASE_DELAY_MS,
+          Math.round(exponentialDelay * jitterFactor)
+        )
+      );
+
+      manualRetryAttempt += 1;
 
       retryTimer = setTimeout(() => {
         retryTimer = null;
 
         if (!disposed && !socket.connected && !socket.active) {
+          setRealtimeConnectionStatus('RECONNECTING');
           socket.connect();
         }
       }, delay);
@@ -636,7 +715,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         retryTimer = null;
       }
 
-      console.log('Connected to Realtime Gateway:', socket.id);
+      const connectedSocketId = socket.id;
+      console.log('Connected to Realtime Gateway:', connectedSocketId);
 
       socket.timeout(5000).emit(
         'join_room',
@@ -649,17 +729,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
             message?: string;
           }
         ) => {
-          if (disposed || !socket.connected) return;
+          if (
+            disposed ||
+            !socket.connected ||
+            socket.id !== connectedSocketId
+          ) {
+            return;
+          }
 
           if (error || response?.status !== 'ok') {
-            console.error('Failed to join restaurant room:', error || response);
+            const reason =
+              error?.message ||
+              response?.message ||
+              response?.status ||
+              'Unknown room join failure';
+            logRateLimitedError(
+              'join_room',
+              `Failed to join restaurant room: ${reason}`
+            );
+            setRealtimeConnectionStatus('RECONNECTING');
 
             socket.disconnect();
             scheduleReconnect();
             return;
           }
 
+          manualRetryAttempt = 0;
+          lastErrorLogs = {};
+
           console.log('Joined authorized restaurant room:', response.joined);
+          setRealtimeConnectionStatus('CONNECTED');
+          window.dispatchEvent(
+            new CustomEvent('restaurant:realtime_ready')
+          );
 
           // Recover updates missed during disconnection
           void loadOrders();
@@ -672,17 +774,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (disposed) return;
 
       console.warn('Realtime Gateway disconnected:', reason);
+      setRealtimeConnectionStatus('RECONNECTING');
 
       // Server-initiated disconnection, including token expiry
       if (reason === 'io server disconnect') {
-        scheduleReconnect(1000);
+        scheduleReconnect(MANUAL_RETRY_BASE_DELAY_MS);
       }
     });
 
     socket.on('connect_error', (error) => {
       if (disposed) return;
 
-      console.error('Realtime connection error:', error.message);
+      const message = error?.message || 'Unknown connection error';
+      logRateLimitedError(
+        'connect_error',
+        `Realtime connection error: ${message}`
+      );
+      setRealtimeConnectionStatus('RECONNECTING');
 
       // Retry authentication failures manually.
       // Network failures are handled by Socket.IO.
@@ -814,6 +922,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       void loadOrders();
     });
 
+    // Listen for rider location updates
+    socket.on('rider_location_updated', (data) => {
+      if (disposed) return;
+
+      if (!data?.order_id) return;
+
+      window.dispatchEvent(
+        new CustomEvent('restaurant:rider_location_updated', {
+          detail: {
+            order_id: String(data.order_id),
+          },
+        })
+      );
+    });
+
     // Establish connection after registering all event listeners
     socket.connect();
 
@@ -828,6 +951,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       socket.removeAllListeners();
       socket.disconnect();
+      setRealtimeConnectionStatus('DISCONNECTED');
     };
   }, [
     restaurantId,
@@ -1723,6 +1847,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         submitRegistration,
         refreshToken,
         isOnline,
+        realtimeConnectionStatus,
         toggleOnline,
         goOfflineFor,
         offlineUntil,

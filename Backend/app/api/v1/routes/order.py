@@ -1,5 +1,6 @@
 from datetime import datetime, time, timedelta, timezone
 from typing import Optional
+from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
@@ -35,6 +36,7 @@ from app.schemas.delivery import (
     DeliveryListResponse,
     DeliveryPartnerInfo,
     DeliveryResponse,
+    RiderTrackingResponse,
 )
 from app.schemas.order import (
     OrderCreate,
@@ -45,6 +47,7 @@ from app.schemas.order import (
 from app.services.order import create_customer_order
 from app.services.realtime_publisher import notify_order_status_change, publish_to_order, publish_to_restaurant
 from app.services.restaurant_hours import get_restaurant_availability
+from app.services.rider_tracking import get_restaurant_rider_tracking
 
 router = APIRouter()
 
@@ -1021,3 +1024,24 @@ def get_restaurant_delivery(
         raise HTTPException(status_code=404, detail="Order not found")
 
     return _build_delivery_response(order, db)
+
+
+# ==================================================
+# RESTAURANT RIDER LOCATION TRACKING
+# ==================================================
+
+
+@router.get(
+    "/deliveries/{order_id}/tracking",
+    response_model=RiderTrackingResponse,
+)
+def get_delivery_tracking(
+    order_id: UUID,
+    db: Session = Depends(get_db),
+    owner=Depends(get_current_owner),
+):
+    return get_restaurant_rider_tracking(
+        db=db,
+        owner_id=owner.id,
+        order_id=order_id,
+    )

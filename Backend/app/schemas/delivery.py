@@ -60,3 +60,38 @@ class DeliveryListResponse(BaseModel):
 
 DeliveryListResponse.model_rebuild()
 
+
+# ==================================================
+# RIDER TRACKING RESPONSE SCHEMAS
+# ==================================================
+
+class RestaurantLocationResponse(BaseModel):
+    restaurant_id: UUID
+    name: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+
+
+class RiderLocationResponse(BaseModel):
+    rider_id: int
+    latitude: float
+    longitude: float
+    recorded_at: datetime
+    location_source: str
+    tracking_event: str
+
+
+class RiderTrackingResponse(BaseModel):
+    order_id: UUID
+    order_number: Optional[str] = None
+    order_status: str
+
+    restaurant: RestaurantLocationResponse
+    rider: Optional[RiderLocationResponse] = None
+
+    tracking_enabled: bool = False
+    tracking_status: str = "UNAVAILABLE"
+    is_live: bool = False
+    location_age_seconds: Optional[float] = None
+    message: Optional[str] = None
+

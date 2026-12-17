@@ -126,34 +126,6 @@ def decode_access_token(token: str) -> str:
         raise ValueError("Invalid or expired access token")
 
 
-def create_password_reset_token(owner_id: str, phone: str, expires_seconds: int = 600) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(seconds=expires_seconds)
-    payload = {
-        "sub": owner_id,
-        "phone": phone,
-        "type": "password_reset",
-        "exp": expire,
-    }
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-
-
-def decode_password_reset_token(token: str) -> dict:
-    try:
-        payload = jwt.decode(
-            token,
-            SECRET_KEY,
-            algorithms=[ALGORITHM],
-        )
-        if payload.get("type") != "password_reset":
-            raise ValueError("Invalid token type")
-        owner_id = payload.get("sub")
-        if not owner_id:
-            raise ValueError("Invalid token subject")
-        return payload
-    except JWTError:
-        raise ValueError("Invalid or expired reset token")
-
-
 def generate_refresh_token() -> str:
     return secrets.token_urlsafe(64)
 
