@@ -445,11 +445,7 @@ def get_restaurant_orders(
         # ONLINE or PAUSED:
         # 1. Active lifecycle orders created on current day
         # 2. Terminal orders completed/rejected/cancelled on current day
-        active_today_filter = and_(
-            Order.order_status.in_(active_statuses),
-            Order.created_at >= today_start,
-            Order.created_at < tomorrow_start,
-        )
+        active_today_filter = Order.order_status.in_(active_statuses)
         orders = (
             db.query(Order)
             .filter(
@@ -971,11 +967,7 @@ def get_restaurant_deliveries(
             .all()
         )
     else:
-        active_today_filter = and_(
-            Order.order_status.in_(active_statuses),
-            Order.created_at >= today_start,
-            Order.created_at < tomorrow_start,
-        )
+        active_today_filter = Order.order_status.in_(active_statuses)
         orders = (
             db.query(Order)
             .filter(

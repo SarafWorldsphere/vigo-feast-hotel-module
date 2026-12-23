@@ -227,6 +227,9 @@ def get_restaurant_rider_tracking(
             OrderTracking.status_update.in_(
                 [
                     "ACCEPTED:GPS",
+                    "CONFIRMED:GPS",
+                    "PREPARING:GPS",
+                    "READY_FOR_PICKUP:GPS",
                     "REACHED_RESTAURANT:GPS",
                 ]
             ),
