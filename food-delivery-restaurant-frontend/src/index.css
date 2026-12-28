@@ -92,3 +92,13 @@
 .theme-transition * {
   transition: background-color 0.2s, border-color 0.2s, color 0.2s;
 }
+
+@layer utilities {
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}

@@ -143,7 +143,7 @@ export function SettingsPage() {
   return (
     <div className="animate-fade-in">
       {/* Tab bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-3 -mx-1 px-1 mb-4 scrollbar-thin">
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 mb-4">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           return (
@@ -852,15 +852,15 @@ function ProfileTab({
       </div>
 
       {/* 4. Rating (read-only) */}
-      <div className="card p-5">
-        <div className="flex items-center justify-between">
-          <div>
+      <div className="card p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400">RATING</h3>
-            <div className="flex items-center gap-2 mt-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2">
               <span className="text-2xl font-bold text-gray-900 dark:text-white">
                 {currentRating.average.toFixed(1)}
               </span>
-              <div className="flex items-center gap-0.5">
+              <div className="flex items-center gap-0.5 shrink-0">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <Star
                     key={i}
@@ -873,17 +873,17 @@ function ProfileTab({
                 ))}
               </div>
               {currentRating.totalReviews > 0 && (
-                <span className="text-xs text-gray-400 dark:text-gray-500 ml-1">
+                <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap">
                   ({currentRating.totalReviews} review{currentRating.totalReviews === 1 ? '' : 's'})
                 </span>
               )}
             </div>
-            <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-2 leading-relaxed">
               Customer ratings are calculated automatically and cannot be edited.
             </p>
           </div>
-          <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center shrink-0">
-            <Star className="w-6 h-6 text-amber-500" />
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-amber-50 dark:bg-amber-500/10 flex items-center justify-center shrink-0">
+            <Star className="w-5 h-5 sm:w-6 sm:h-6 text-amber-500" />
           </div>
         </div>
       </div>
@@ -1742,11 +1742,11 @@ function HoursTab({
       </div>
 
       {/* Special Dates Card */}
-      <div className="card p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <CalendarDays className="w-4 h-4 text-brand-500" />
-            <div>
+      <div className="card p-4 sm:p-5">
+        <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 mb-4">
+          <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+            <CalendarDays className="w-4 h-4 text-brand-500 shrink-0 mt-0.5 sm:mt-0" />
+            <div className="min-w-0">
               <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                 SPECIAL DATES & HOLIDAYS
               </h3>
@@ -1761,7 +1761,7 @@ function HoursTab({
               setEditingSpecial(null);
               setModalOpen(true);
             }}
-            className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5"
+            className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5 shrink-0 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" /> Add Date
           </button>
@@ -2095,16 +2095,16 @@ function StatusTab() {
 
         {/* Resume banner when paused */}
         {isPaused && !isLoading && (
-          <div className="mt-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 flex items-center justify-between gap-3 animate-fade-in">
+          <div className="mt-4 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-fade-in">
             <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-400 min-w-0">
               <Clock className="w-4 h-4 shrink-0" />
-              <span className="font-medium">{settings?.pause_reason || 'Orders are currently paused.'}</span>
+              <span className="font-medium break-words">{settings?.pause_reason || 'Orders are currently paused.'}</span>
             </div>
             <button
               type="button"
               onClick={handleResume}
               disabled={isMutating}
-              className="btn-success text-xs py-1.5 px-3 shrink-0"
+              className="btn-success text-xs py-1.5 px-3 w-full sm:w-auto shrink-0"
             >
               {isMutating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Resume Now'}
             </button>
@@ -2113,7 +2113,7 @@ function StatusTab() {
       </div>
 
       {/* Current Availability Breakdown */}
-      <div className="card p-5">
+      <div className="card p-4 sm:p-5">
         <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3 uppercase tracking-wider">
           CURRENT AVAILABILITY BREAKDOWN
         </h3>
@@ -2124,7 +2124,7 @@ function StatusTab() {
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="flex items-center justify-between py-1 border-b border-gray-100 dark:border-gray-800">
+            <div className="flex items-center justify-between gap-2 flex-wrap py-1 border-b border-gray-100 dark:border-gray-800">
               <span className="text-xs text-gray-500 dark:text-gray-400">Operating Hours Window</span>
               <span
                 className={`text-xs font-semibold ${
@@ -2134,7 +2134,7 @@ function StatusTab() {
                 {availability?.is_operating_now ? 'Currently Operating' : 'Outside Operating Hours'}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-gray-100 dark:border-gray-800">
+            <div className="flex items-center justify-between gap-2 flex-wrap py-1 border-b border-gray-100 dark:border-gray-800">
               <span className="text-xs text-gray-500 dark:text-gray-400">Online Ordering Window</span>
               <span
                 className={`text-xs font-semibold ${
@@ -2144,7 +2144,7 @@ function StatusTab() {
                 {availability?.is_ordering_now ? 'In Ordering Window' : 'Outside Ordering Hours'}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-gray-100 dark:border-gray-800">
+            <div className="flex items-center justify-between gap-2 flex-wrap py-1 border-b border-gray-100 dark:border-gray-800">
               <span className="text-xs text-gray-500 dark:text-gray-400">Temporary Pause State</span>
               <span
                 className={`text-xs font-semibold ${
@@ -2154,7 +2154,7 @@ function StatusTab() {
                 {isPaused ? 'Paused by Owner' : 'Not Paused'}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-gray-100 dark:border-gray-800">
+            <div className="flex items-center justify-between gap-2 flex-wrap py-1 border-b border-gray-100 dark:border-gray-800">
               <span className="text-xs text-gray-500 dark:text-gray-400">Order Acceptance Status</span>
               <span
                 className={`text-xs font-semibold ${
@@ -2164,9 +2164,9 @@ function StatusTab() {
                 {isAcceptingOrders ? 'Accepting Orders' : 'Not Accepting Orders'}
               </span>
             </div>
-            <div className="flex items-center justify-between py-1 border-b border-gray-100 dark:border-gray-800">
-              <span className="text-xs text-gray-500 dark:text-gray-400">Status Reason Code</span>
-              <span className="text-xs font-mono font-semibold text-gray-700 dark:text-gray-300">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2 py-1 border-b border-gray-100 dark:border-gray-800">
+              <span className="text-xs text-gray-500 dark:text-gray-400 shrink-0">Status Reason Code</span>
+              <span className="text-xs font-mono font-semibold text-gray-700 dark:text-gray-300 break-all sm:text-right">
                 {availability?.reason || (isPaused ? 'TEMPORARILY_PAUSED' : 'OUTSIDE_OPERATING_HOURS')}
               </span>
             </div>
@@ -2398,30 +2398,32 @@ function AccountTab({
       </div>
 
       {/* Restaurant registration documents verification (Read-only from backend) */}
-      <div className="card p-5">
+      <div className="card p-4 sm:p-5">
         <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-3">
           RESTAURANT REGISTRATION DOCUMENTS VERIFICATION
         </h3>
-        <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+        <div className="flex items-start gap-3">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
             isRegistrationApproved ? 'bg-emerald-50 dark:bg-emerald-500/10' : 'bg-amber-50 dark:bg-amber-500/10'
           }`}>
             {isRegistrationApproved ? <ShieldCheck className="w-5 h-5 text-emerald-500" /> : <ShieldAlert className="w-5 h-5 text-amber-500" />}
           </div>
-          <div className="flex-1">
-            <p className="text-sm font-semibold text-gray-900 dark:text-white">
-              {isRegistrationApproved ? 'Restaurant Registration Approved' : 'Pending Documents Verification'}
-            </p>
-            <p className="text-xs text-gray-400 dark:text-gray-500">
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                {isRegistrationApproved ? 'Restaurant Registration Approved' : 'Pending Documents Verification'}
+              </p>
+              <span className={`badge shrink-0 whitespace-nowrap ${isRegistrationApproved ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400'}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${isRegistrationApproved ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
+                {isRegistrationApproved ? 'Approved' : 'Pending'}
+              </span>
+            </div>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 leading-relaxed">
               {isRegistrationApproved
                 ? 'Your restaurant registration and business documents have been verified and approved.'
                 : 'Your restaurant registration documents are under review.'}
             </p>
           </div>
-          <span className={`badge ${isRegistrationApproved ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400'}`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${isRegistrationApproved ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
-            {isRegistrationApproved ? 'Approved' : 'Pending'}
-          </span>
         </div>
       </div>
 

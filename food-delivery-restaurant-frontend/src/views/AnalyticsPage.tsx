@@ -422,18 +422,18 @@ export function AnalyticsPage() {
   if (isOverviewLoading && !overview) return <PageSkeleton />;
 
   return (
-    <div className="space-y-5 animate-fade-in pb-8">
+    <div className="space-y-5 animate-fade-in pb-8 min-w-0">
       {/* Date Range Selector Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-3 sm:p-4 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-3 sm:p-4 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm min-w-0 overflow-hidden">
+        <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
           {/* Segmented Control */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800/80">
+          <div className="grid grid-cols-4 sm:flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 w-full sm:w-auto">
             {rangeTabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => handleRangeChange(tab.id)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+                className={`px-1.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-sm font-semibold text-center whitespace-nowrap transition-all ${
                   range === tab.id
                     ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm'
                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
@@ -457,7 +457,7 @@ export function AnalyticsPage() {
         </div>
 
         {/* Right side actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -498,7 +498,7 @@ export function AnalyticsPage() {
                 });
               }
             }}
-            className="btn-secondary text-xs sm:text-sm py-1.5 px-3 flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+            className="btn-secondary flex-1 sm:flex-initial justify-center text-xs sm:text-sm py-1.5 px-3 flex items-center gap-2 whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isExporting ? (
               <RefreshCw className="w-4 h-4 animate-spin text-brand-500" />
@@ -525,24 +525,24 @@ export function AnalyticsPage() {
 
       {/* Custom Date Range Picker Bar (Shown when 'custom' is active) */}
       {range === 'custom' && (
-        <div className="card p-4 bg-gradient-to-r from-brand-50/50 via-white to-gray-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-850 border-brand-200/80 dark:border-brand-500/20 animate-slide-up flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="card p-4 bg-gradient-to-r from-brand-50/50 via-white to-gray-50 dark:from-gray-900 dark:via-gray-900 dark:to-gray-850 border-brand-200/80 dark:border-brand-500/20 animate-slide-up flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 w-full md:w-auto">
             <span className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-brand-500" /> Select Range:
+              <Calendar className="w-4 h-4 text-brand-500 shrink-0" /> Select Range:
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
               <input
                 type="date"
                 value={customStartDate}
                 onChange={(e) => setCustomStartDate(e.target.value)}
-                className="px-3 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="w-full sm:w-auto px-3 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
-              <span className="text-xs text-gray-400">to</span>
+              <span className="text-xs text-gray-400 text-center sm:text-left">to</span>
               <input
                 type="date"
                 value={customEndDate}
                 onChange={(e) => setCustomEndDate(e.target.value)}
-                className="px-3 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="w-full sm:w-auto px-3 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
 
@@ -600,24 +600,24 @@ export function AnalyticsPage() {
         </div>
       )}
 
-      {/* KPI 8-Grid (4 columns on desktop, 2 on mobile) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
+      {/* KPI 8-Grid (4 columns on desktop, 2 on standard mobile, 1 on ultra-narrow) */}
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
         {kpiCards.map((s, i) => {
           const Icon = s.icon;
           return (
             <div
               key={i}
-              className="stat-card animate-slide-up flex flex-col justify-between"
+              className="stat-card min-w-0 p-4 sm:p-5 animate-slide-up flex flex-col justify-between"
               style={{ animationDelay: `${i * 45}ms` }}
             >
               <div>
-                <div className="flex items-start justify-between mb-2.5">
-                  <div className={`w-10 h-10 rounded-xl ${s.bg} flex items-center justify-center`}>
-                    <Icon className={`w-5 h-5 ${s.color}`} />
+                <div className="flex items-start justify-between gap-1.5 mb-2.5">
+                  <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${s.bg} flex items-center justify-center shrink-0`}>
+                    <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${s.color}`} />
                   </div>
                   {s.change ? (
                     <span
-                      className={`flex items-center gap-0.5 text-xs font-semibold px-2 py-0.5 rounded-full ${
+                      className={`flex items-center gap-0.5 text-[11px] sm:text-xs font-semibold px-1.5 sm:px-2 py-0.5 rounded-full whitespace-nowrap ${
                         s.up
                           ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                           : 'bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400'
@@ -627,12 +627,12 @@ export function AnalyticsPage() {
                       {s.change}
                     </span>
                   ) : (
-                    <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 px-2 py-0.5">
+                    <span className="text-[11px] font-medium text-gray-400 dark:text-gray-500 px-1.5 py-0.5">
                       --
                     </span>
                   )}
                 </div>
-                <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{s.label}</p>
+                <p className="text-xs font-medium text-gray-500 dark:text-gray-400 leading-snug">{s.label}</p>
                 <div className="mt-1">
                   {s.value !== null && s.value !== undefined ? (
                     <CountUp
@@ -640,10 +640,10 @@ export function AnalyticsPage() {
                       prefix={s.prefix}
                       suffix={s.suffix}
                       decimals={s.decimals ?? 0}
-                      className="text-2xl font-bold text-gray-900 dark:text-white tracking-tight"
+                      className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white tracking-tight"
                     />
                   ) : (
-                    <span className="text-2xl font-bold text-gray-400 dark:text-gray-500 tracking-tight">
+                    <span className="text-xl sm:text-2xl font-bold text-gray-400 dark:text-gray-500 tracking-tight">
                       --
                     </span>
                   )}
@@ -660,12 +660,12 @@ export function AnalyticsPage() {
       {/* Charts Section: Sales Trend & Customer Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Sales Trend Chart (Col span 2) */}
-        <div className="card p-5 lg:col-span-2 animate-slide-up flex flex-col justify-between">
+        <div className="card min-w-0 overflow-hidden p-4 sm:p-5 lg:col-span-2 animate-slide-up flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <h3 className="font-bold text-sm text-gray-900 dark:text-white">Sales & Orders Trend</h3>
-                <span className="badge bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px]">
+                <span className="badge bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] whitespace-nowrap">
                   <ArrowUpRight className="w-3 h-3" />
                   +12.5% vs previous
                 </span>
@@ -676,11 +676,11 @@ export function AnalyticsPage() {
             </div>
 
             {/* Metric Toggle */}
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 self-start sm:self-auto">
+            <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 w-full sm:w-auto shrink-0">
               <button
                 type="button"
                 onClick={() => setChartMetric('both')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-[11px] sm:text-xs font-semibold rounded-lg whitespace-nowrap text-center transition-all ${
                   chartMetric === 'both'
                     ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm'
                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
@@ -691,7 +691,7 @@ export function AnalyticsPage() {
               <button
                 type="button"
                 onClick={() => setChartMetric('revenue')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-[11px] sm:text-xs font-semibold rounded-lg whitespace-nowrap text-center transition-all ${
                   chartMetric === 'revenue'
                     ? 'bg-white dark:bg-gray-900 text-brand-600 dark:text-brand-400 shadow-sm'
                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
@@ -702,7 +702,7 @@ export function AnalyticsPage() {
               <button
                 type="button"
                 onClick={() => setChartMetric('orders')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-[11px] sm:text-xs font-semibold rounded-lg whitespace-nowrap text-center transition-all ${
                   chartMetric === 'orders'
                     ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-sm'
                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-900'
@@ -796,8 +796,8 @@ export function AnalyticsPage() {
       {/* Leaderboard Grid: Top Selling Items & Highest Revenue Items */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Top-Selling Items by Volume */}
-        <div className="card p-5 animate-slide-up">
-          <div className="flex items-center justify-between mb-4">
+        <div className="card min-w-0 p-4 sm:p-5 animate-slide-up">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-500/10 flex items-center justify-center">
                 <Award className="w-4 h-4 text-brand-600 dark:text-brand-400" />
@@ -909,8 +909,8 @@ export function AnalyticsPage() {
         </div>
 
         {/* Highest Revenue Items */}
-        <div className="card p-5 animate-slide-up" style={{ animationDelay: '80ms' }}>
-          <div className="flex items-center justify-between mb-4">
+        <div className="card min-w-0 p-4 sm:p-5 animate-slide-up" style={{ animationDelay: '80ms' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center">
                 <IndianRupee className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -1020,7 +1020,7 @@ export function AnalyticsPage() {
       </div>
 
       {/* Menu Item Performance Table (Reusing Settlement History Table styling from Earnings) */}
-      <div className="card p-5 animate-slide-up">
+      <div className="card min-w-0 p-4 sm:p-5 animate-slide-up">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
           <div>
             <h3 className="font-bold text-base text-gray-900 dark:text-white">Menu Item Performance Table</h3>
@@ -1030,15 +1030,15 @@ export function AnalyticsPage() {
           </div>
 
           {/* Search and Category Filters */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
+            <div className="relative w-full sm:w-56">
               <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search items or categories..."
                 value={tableSearch}
                 onChange={(e) => setTableSearch(e.target.value)}
-                className="pl-9 pr-3 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white w-48 sm:w-56 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="pl-9 pr-3 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white w-full focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
 
@@ -1047,7 +1047,7 @@ export function AnalyticsPage() {
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
               aria-label="Filter menu items by category"
-              className="px-3 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full sm:w-auto px-3 py-1.5 text-xs rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
@@ -1264,11 +1264,11 @@ function InteractiveAnalyticsChart({
   const activePoint = hoveredIndex !== null ? data[hoveredIndex] : null;
 
   return (
-    <div className="relative pt-2">
+    <div className="relative pt-1">
       {/* Dynamic Hover Tooltip Card */}
-      <div className="h-10 mb-2 flex items-center justify-between px-2">
+      <div className="min-h-[2.25rem] mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
         {activePoint ? (
-          <div className="flex items-center gap-3 animate-fade-in bg-gray-900 dark:bg-gray-800 text-white px-3 py-1.5 rounded-xl shadow-lg border border-gray-700/50 text-xs">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 animate-fade-in bg-gray-900 dark:bg-gray-800 text-white px-3 py-1.5 rounded-xl shadow-lg border border-gray-700/50 text-xs">
             <span className="font-semibold text-brand-300">
               {activePoint.periodName || activePoint.label}:
             </span>
@@ -1283,22 +1283,23 @@ function InteractiveAnalyticsChart({
             </span>
           </div>
         ) : (
-          <span className="text-xs text-gray-400 dark:text-gray-500 italic flex items-center gap-1.5">
-            <Eye className="w-3.5 h-3.5" /> Hover over any bar to view granular sales & order insights
+          <span className="text-[11px] sm:text-xs text-gray-400 dark:text-gray-500 italic flex items-center gap-1.5 leading-snug">
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            <span>Tap or hover any bar for sales & order insights</span>
           </span>
         )}
 
         {/* Legend */}
-        <div className="flex items-center gap-3 text-xs text-gray-500">
+        <div className="flex items-center gap-3 text-[11px] sm:text-xs text-gray-500 shrink-0">
           {(metric === 'revenue' || metric === 'both') && (
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-t from-brand-600 to-amber-500" />
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-t from-brand-600 to-amber-500 shrink-0" />
               <span>Revenue (₹)</span>
             </div>
           )}
           {(metric === 'orders' || metric === 'both') && (
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-t from-blue-600 to-cyan-400" />
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-t from-blue-600 to-cyan-400 shrink-0" />
               <span>Orders</span>
             </div>
           )}
@@ -1430,18 +1431,19 @@ function InteractiveAnalyticsChart({
         </svg>
 
         {/* X-Axis Labels */}
-        <div className="flex justify-between mt-2.5 px-1 text-[10px] text-gray-400 dark:text-gray-500 font-medium">
+        <div className="flex justify-between mt-2.5 px-1 text-[9px] sm:text-[10px] text-gray-400 dark:text-gray-500 font-medium">
           {data.map((d, i) => {
-            const show = data.length <= 8 || i % 2 === 0 || i === data.length - 1;
+            const stride = data.length > 16 ? 4 : data.length > 8 ? 2 : 1;
+            const show = i % stride === 0;
             return (
               <span
                 key={i}
-                className={`transition-colors text-center ${
+                className={`flex justify-center whitespace-nowrap transition-colors ${
                   hoveredIndex === i ? 'text-brand-600 dark:text-brand-400 font-bold' : ''
-                } ${show ? 'visible' : 'invisible'}`}
+                }`}
                 style={{ width: `${barSlot}%` }}
               >
-                {d.label}
+                {show ? d.label : ''}
               </span>
             );
           })}

@@ -126,24 +126,24 @@ export function RefundDrawer() {
       {/* Drawer */}
       <div className="relative w-full max-w-md bg-white dark:bg-gray-900 h-full flex flex-col shadow-2xl border-l border-gray-200 dark:border-gray-800 animate-slide-in-right z-10">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between shrink-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-500/10 flex items-center justify-center text-brand-600 dark:text-brand-400">
+        <div className="p-4 sm:p-5 border-b border-gray-100 dark:border-gray-800 flex items-start sm:items-center justify-between gap-2 shrink-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur-sm">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-500/10 flex items-center justify-center text-brand-600 dark:text-brand-400 shrink-0">
               <RotateCcw className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-gray-900 dark:text-white">{refund.id}</h2>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="text-base font-bold text-gray-900 dark:text-white break-all">{refund.id}</h2>
                 <RefundStatusChip status={refund.status} size="xs" />
               </div>
-              <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5 break-words">
                 Created on {formatDate(refund.created_at)}
               </p>
             </div>
           </div>
           <button
             onClick={() => setSelectedRefundId(null)}
-            className="btn-ghost p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            className="btn-ghost p-2 shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
           >
             <X className="w-5 h-5" />
           </button>
@@ -266,18 +266,18 @@ export function RefundDrawer() {
             </div>
 
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-500 dark:text-gray-400">Order ID:</span>
-                <span className="font-bold text-gray-900 dark:text-white">{refund.order_short_id}</span>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-3 text-xs">
+                <span className="text-gray-500 dark:text-gray-400 shrink-0">Order ID:</span>
+                <span className="font-bold text-gray-900 dark:text-white break-all sm:text-right">{refund.order_short_id}</span>
               </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-500 dark:text-gray-400">Customer:</span>
-                <span className="font-medium text-gray-900 dark:text-white">{refund.customer_name}</span>
+              <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
+                <span className="text-gray-500 dark:text-gray-400 shrink-0">Customer:</span>
+                <span className="font-medium text-gray-900 dark:text-white break-words text-right">{refund.customer_name}</span>
               </div>
               {refund.customer_phone && (
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-500 dark:text-gray-400">Contact:</span>
-                  <span className="font-mono text-gray-700 dark:text-gray-300">{refund.customer_phone}</span>
+                <div className="flex items-center justify-between gap-3 flex-wrap text-xs">
+                  <span className="text-gray-500 dark:text-gray-400 shrink-0">Contact:</span>
+                  <span className="font-mono text-gray-700 dark:text-gray-300 break-all">{refund.customer_phone}</span>
                 </div>
               )}
               {order && (
@@ -329,23 +329,23 @@ export function RefundDrawer() {
                 Refund Destination & Reference
               </h3>
               {hasPaymentMethod && (
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-500 dark:text-gray-400">Refund Destination:</span>
-                  <span className="font-semibold text-gray-900 dark:text-white">{refund.payment_method}</span>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-3 text-xs">
+                  <span className="text-gray-500 dark:text-gray-400 shrink-0">Refund Destination:</span>
+                  <span className="font-semibold text-gray-900 dark:text-white break-all sm:text-right">{refund.payment_method}</span>
                 </div>
               )}
               {hasRefundRef && (
-                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700/60 flex items-center justify-between text-xs">
-                  <div>
+                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700/60 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0 flex-1">
                     <p className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">GATEWAY REF</p>
-                    <p className="font-mono font-bold text-gray-900 dark:text-white text-xs mt-0.5">
+                    <p className="font-mono font-bold text-gray-900 dark:text-white text-xs mt-0.5 break-all">
                       {refund.refund_reference}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleCopyRef}
-                    className="btn-ghost p-1.5 text-gray-500 hover:text-gray-900 dark:hover:text-white"
+                    className="btn-ghost p-1.5 shrink-0 text-gray-500 hover:text-gray-900 dark:hover:text-white"
                     title="Copy reference code"
                   >
                     {copiedRef ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
@@ -403,12 +403,12 @@ export function RefundDrawer() {
           {/* Linked Complaint Card */}
           {linkedComplaint && (
             <div className="card p-4 border-l-4 border-l-brand-500 bg-brand-50/20 dark:bg-brand-500/5">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-1.5">
-                  <AlertCircle className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+              <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AlertCircle className="w-4 h-4 text-brand-600 dark:text-brand-400 shrink-0" />
                   <h4 className="text-xs font-bold text-gray-900 dark:text-white">Linked Customer Complaint</h4>
                 </div>
-                <span className="text-[10px] uppercase font-bold text-brand-600 dark:text-brand-400">
+                <span className="text-[10px] uppercase font-bold text-brand-600 dark:text-brand-400 shrink-0">
                   {linkedComplaint.status}
                 </span>
               </div>

@@ -135,7 +135,7 @@ export default function HomePage() {
       )}
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         <TopBar onMenuClick={() => setSidebarOpen(true)} />
 
         {/* Page header */}
@@ -145,7 +145,7 @@ export default function HomePage() {
         </div>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto px-4 lg:px-6 pb-20 md:pb-6 pt-2">
+        <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-4 lg:px-6 pb-20 md:pb-6 pt-2">
           {currentPage === 'dashboard' && <DashboardPage />}
           {currentPage === 'orders' && <OrdersPage />}
           {currentPage === 'menu' && <MenuPage />}

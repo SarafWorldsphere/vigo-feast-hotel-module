@@ -229,22 +229,22 @@ export function DashboardPage() {
       : 'vs yesterday';
 
   return (
-    <div className="space-y-5 animate-fade-in">
+    <div className="space-y-5 animate-fade-in min-w-0">
       {/* Registration Approved Celebration Banner */}
       {registrationStatus === 'APPROVED' && showApprovedBanner && (
-        <div className="card p-4 flex items-center justify-between bg-gradient-to-r from-emerald-50 via-emerald-50/50 to-white dark:from-emerald-950/40 dark:via-emerald-900/20 dark:to-gray-900 border-emerald-200/80 dark:border-emerald-800/60 shadow-sm animate-slide-up">
-          <div className="flex items-center gap-3.5">
+        <div className="card p-4 flex items-start sm:items-center justify-between gap-3 bg-gradient-to-r from-emerald-50 via-emerald-50/50 to-white dark:from-emerald-950/40 dark:via-emerald-900/20 dark:to-gray-900 border-emerald-200/80 dark:border-emerald-800/60 shadow-sm animate-slide-up">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-lg shadow-sm shrink-0">
               🎉
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <p className="text-sm font-bold text-gray-900 dark:text-white">Registration Approved</p>
-                <span className="badge bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                <span className="badge bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold whitespace-nowrap">
                   Verified Partner
                 </span>
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
                 Your restaurant has been verified. You are now live to receive customer orders.
               </p>
             </div>
@@ -252,7 +252,7 @@ export function DashboardPage() {
           <button
             type="button"
             onClick={handleDismissBanner}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg p-1.5 transition-colors"
+            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg p-1.5 shrink-0 transition-colors"
             aria-label="Dismiss banner"
           >
             <X className="w-4 h-4" />
@@ -272,27 +272,27 @@ export function DashboardPage() {
       )}
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
+      <div className="grid grid-cols-1 min-[340px]:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
         {statCards.map((s, i) => {
           const Icon = s.icon;
           return (
-            <div key={i} className="stat-card animate-slide-up" style={{ animationDelay: `${i * 80}ms` }}>
-              <div className="flex items-start justify-between mb-3">
-                <div className={`w-10 h-10 rounded-xl ${s.bg} flex items-center justify-center`}>
-                  <Icon className={`w-5 h-5 ${s.color}`} />
+            <div key={i} className="stat-card min-w-0 p-4 sm:p-5 animate-slide-up" style={{ animationDelay: `${i * 80}ms` }}>
+              <div className="flex items-start justify-between gap-2 mb-3">
+                <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${s.bg} flex items-center justify-center shrink-0`}>
+                  <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${s.color}`} />
                 </div>
-                <span className={`flex items-center gap-0.5 text-xs font-semibold ${s.up ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                <span className={`flex items-center gap-0.5 text-xs font-semibold shrink-0 ${s.up ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
                   {s.up ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
                   {s.change}
                 </span>
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{s.label}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1 leading-snug">{s.label}</p>
               <CountUp
                 value={s.value}
                 prefix={s.prefix}
                 suffix={s.suffix}
                 decimals={s.decimals ?? 0}
-                className="text-2xl font-bold text-gray-900 dark:text-white"
+                className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white"
               />
             </div>
           );
@@ -300,7 +300,7 @@ export function DashboardPage() {
       </div>
 
       {/* Secondary stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
         {[
           { label: 'Net Revenue', value: summary?.net_revenue ?? 0, prefix: '₹', icon: IndianRupee },
           {
@@ -314,12 +314,12 @@ export function DashboardPage() {
         ].map((s, i) => {
           const Icon = s.icon;
           return (
-            <div key={i} className="card p-4 flex items-center gap-3 animate-slide-up" style={{ animationDelay: `${(i + 4) * 80}ms` }}>
+            <div key={i} className="card min-w-0 p-3.5 sm:p-4 flex items-center gap-2.5 sm:gap-3 animate-slide-up" style={{ animationDelay: `${(i + 4) * 80}ms` }}>
               <div className="w-9 h-9 rounded-lg bg-gray-50 dark:bg-gray-800 flex items-center justify-center shrink-0">
                 <Icon className="w-4 h-4 text-gray-500 dark:text-gray-400" />
               </div>
-              <div className="min-w-0">
-                <p className="text-xs text-gray-400 dark:text-gray-500">{s.label}</p>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-gray-400 dark:text-gray-500 leading-snug break-words">{s.label}</p>
                 {s.label === 'Avg Prep Time' && summary?.average_preparation_time == null ? (
                   <p className="text-lg font-bold text-gray-400 dark:text-gray-600">—</p>
                 ) : (
@@ -339,14 +339,14 @@ export function DashboardPage() {
       {/* Chart + Pipeline */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Sales chart */}
-        <div className="card p-5 lg:col-span-2 animate-slide-up">
-          <div className="flex items-center justify-between mb-4">
-            <div>
+        <div className="card min-w-0 overflow-hidden p-4 sm:p-5 lg:col-span-2 animate-slide-up">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div className="min-w-0">
               <h3 className="font-semibold text-sm text-gray-900 dark:text-white">Sales Trend</h3>
               <p className="text-xs text-gray-400 dark:text-gray-500">Hourly revenue today</p>
             </div>
             {changePct != null && (
-              <span className={`badge ${changePct >= 0 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400'}`}>
+              <span className={`badge shrink-0 whitespace-nowrap ${changePct >= 0 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400'}`}>
                 <ArrowUpRight className="w-3 h-3" />
                 {changeBadge}
               </span>
@@ -356,7 +356,7 @@ export function DashboardPage() {
         </div>
 
         {/* Pipeline */}
-        <div className="card p-5 animate-slide-up" style={{ animationDelay: '100ms' }}>
+        <div className="card min-w-0 p-4 sm:p-5 animate-slide-up" style={{ animationDelay: '100ms' }}>
           <h3 className="font-semibold text-sm text-gray-900 dark:text-white mb-4">Order Pipeline</h3>
           <div className="space-y-2.5">
             {pipeline.map((p, i) => {
@@ -390,7 +390,7 @@ export function DashboardPage() {
       {/* Top items + Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Top items */}
-        <div className="card p-5 lg:col-span-2 animate-slide-up">
+        <div className="card min-w-0 p-4 sm:p-5 lg:col-span-2 animate-slide-up">
           <h3 className="font-semibold text-sm text-gray-900 dark:text-white mb-4">Top Selling Items</h3>
           <div className="space-y-3">
             {topItems.length === 0 ? (
@@ -398,13 +398,13 @@ export function DashboardPage() {
             ) : (
               topItems.map((item, i) => (
                 <div key={item.item_id} className="flex items-center gap-3 group">
-                  <span className="text-xs font-bold text-gray-300 dark:text-gray-600 w-5">{i + 1}</span>
+                  <span className="text-xs font-bold text-gray-300 dark:text-gray-600 w-5 shrink-0">{i + 1}</span>
                   <FoodImage image={undefined} name={item.item_name} className="w-10 h-10 rounded-xl shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{item.item_name}</p>
                     <p className="text-xs text-gray-400 dark:text-gray-500">{item.quantity_sold} orders</p>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <p className="text-sm font-semibold text-gray-900 dark:text-white">₹{item.revenue.toLocaleString('en-IN')}</p>
                   </div>
                   <div className="w-24 hidden sm:block">
@@ -425,7 +425,7 @@ export function DashboardPage() {
         </div>
 
         {/* Alerts */}
-        <div className="card p-5 animate-slide-up" style={{ animationDelay: '100ms' }}>
+        <div className="card min-w-0 p-4 sm:p-5 animate-slide-up" style={{ animationDelay: '100ms' }}>
           <div className="flex items-center gap-2 mb-4">
             <Bell className="w-4 h-4 text-gray-500 dark:text-gray-400" />
             <h3 className="font-semibold text-sm text-gray-900 dark:text-white">Alerts</h3>
@@ -492,9 +492,9 @@ function SalesChart({ data }: { data: { hour: string; revenue: number }[] }) {
           );
         })}
       </svg>
-      <div className="flex justify-between mt-2 text-[10px] text-gray-400 dark:text-gray-500">
-        {data.filter((_, i) => i % 2 === 0).map((d, i) => (
-          <span key={i}>{d.hour}</span>
+      <div className="flex justify-between mt-2 text-[9px] sm:text-[10px] text-gray-400 dark:text-gray-500 gap-1">
+        {data.filter((_, i) => i % (data.length > 12 ? 4 : 2) === 0).map((d, i) => (
+          <span key={i} className="whitespace-nowrap">{d.hour}</span>
         ))}
       </div>
     </div>

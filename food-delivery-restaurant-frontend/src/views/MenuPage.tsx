@@ -310,11 +310,11 @@ export function MenuPage() {
 
       {/* Categories */}
       <div className="card p-4">
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between gap-2 mb-3">
           <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400">CATEGORIES — DRAG TO REORDER</h3>
           <button
             onClick={() => setShowCategoryModal(true)}
-            className="btn-ghost text-xs p-1.5"
+            className="btn-ghost text-xs p-1.5 shrink-0 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" /> Add Category
           </button>
@@ -347,10 +347,10 @@ export function MenuPage() {
                 >
                   {cat.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                 </button>
-                <span className={`text-sm font-medium flex-1 ${cat.visible ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-gray-600 line-through'}`}>
+                <span className={`text-sm font-medium flex-1 min-w-0 truncate ${cat.visible ? 'text-gray-900 dark:text-white' : 'text-gray-400 dark:text-gray-600 line-through'}`}>
                   {cat.name}
                 </span>
-                <span className="text-xs text-gray-400 dark:text-gray-500">{cat.itemCount} items</span>
+                <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">{cat.itemCount} items</span>
               </div>
             ))}
           </div>
@@ -358,11 +358,11 @@ export function MenuPage() {
       </div>
 
       {/* Category filter pills + Add Item button */}
-      <div className="flex items-center gap-2">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 flex-1">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 w-full sm:flex-1">
           <button
             onClick={() => setActiveCategory('all')}
-            className={`px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${activeCategory === 'all'
+            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all ${activeCategory === 'all'
               ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900'
               : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
               }`}
@@ -372,7 +372,7 @@ export function MenuPage() {
           {itemsWithOffersCount > 0 && (
             <button
               onClick={() => setActiveCategory('__offers__')}
-              className={`px-3.5 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 ${activeCategory === '__offers__'
+              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all flex items-center gap-1.5 ${activeCategory === '__offers__'
                 ? 'bg-orange-600 text-white shadow-sm'
                 : 'bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-500/20 border border-orange-200 dark:border-orange-500/30'
                 }`}
@@ -391,7 +391,7 @@ export function MenuPage() {
             <button
               key={cat.id}
               onClick={() => setActiveCategory(cat.name)}
-              className={`px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${activeCategory === cat.name
+              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all ${activeCategory === cat.name
                 ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900'
                 : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
                 }`}
@@ -402,7 +402,7 @@ export function MenuPage() {
         </div>
         <button
           onClick={() => setIsAddingItem(true)}
-          className="btn-primary text-sm shrink-0"
+          className="btn-primary text-sm w-full sm:w-auto shrink-0 whitespace-nowrap"
         >
           <Plus className="w-4 h-4" /> Add Item
         </button>
@@ -1356,20 +1356,21 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
           {/* Food type */}
           <div>
             <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Food Type</label>
-            <div className="grid grid-cols-3 gap-2 mt-1">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-1">
               {foodTypeOptions.map(opt => {
                 const Icon = opt.icon;
                 return (
                   <button
                     key={opt.value}
+                    type="button"
                     onClick={() => setFoodType(opt.value)}
-                    className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${foodType === opt.value
+                    className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${foodType === opt.value
                       ? 'bg-brand-500 text-white'
                       : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
                       }`}
                   >
-                    <Icon className="w-4 h-4" />
-                    {opt.label}
+                    <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                    <span>{opt.label}</span>
                   </button>
                 );
               })}
@@ -1383,6 +1384,7 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
               {commonAllergens.map(a => (
                 <button
                   key={a}
+                  type="button"
                   onClick={() => toggleAllergen(a)}
                   className={`badge px-2.5 py-1.5 text-xs transition-all ${allergens.includes(a)
                     ? 'bg-brand-500 text-white'
@@ -1398,12 +1400,13 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
           {/* Availability */}
           <div>
             <label className="text-xs font-medium text-gray-500 dark:text-gray-400">Availability</label>
-            <div className="grid grid-cols-3 gap-2 mt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-1">
               {availOptions.map(opt => (
                 <button
                   key={opt.value}
+                  type="button"
                   onClick={() => setAvailability(opt.value)}
-                  className={`px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${availability === opt.value
+                  className={`px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-center transition-all ${availability === opt.value
                     ? 'bg-brand-500 text-white'
                     : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
                     }`}
@@ -1429,7 +1432,7 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
               {variants.map((v, i) => (
                 <div key={i} className="flex items-center gap-2">
                   <input
-                    className="input flex-1"
+                    className="input flex-1 min-w-0"
                     placeholder="Variant name"
                     value={v.name}
                     onChange={(e) => setVariants(prev => prev.map((x, idx) => idx === i ? { ...x, name: e.target.value } : x))}
@@ -1437,7 +1440,7 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
                   <input
                     type="text"
                     inputMode="decimal"
-                    className="input w-24"
+                    className="input w-20 sm:w-24 shrink-0"
                     placeholder="₹"
                     value={v.price === 0 ? '' : v.price}
                     onChange={(e) => {
@@ -1449,7 +1452,7 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
                   />
                   <button
                     onClick={() => setVariants(prev => prev.filter((_, idx) => idx !== i))}
-                    className="btn-ghost p-2 text-red-400"
+                    className="btn-ghost p-2 text-red-400 shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1593,27 +1596,32 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
         </div>
 
         {/* Footer */}
-        <div className="flex items-center gap-2 p-4 border-t border-gray-200 dark:border-gray-800 sticky bottom-0 bg-white dark:bg-gray-900 z-10">
+        <div className="flex items-center gap-2 p-3 sm:p-4 border-t border-gray-200 dark:border-gray-800 sticky bottom-0 bg-white dark:bg-gray-900 z-10">
           {!isAdd && onDelete && (
             <button
               type="button"
               onClick={onDelete}
               disabled={isSubmitting}
-              className="btn-ghost px-3 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 shrink-0 disabled:opacity-50"
+              className="btn-ghost px-2.5 sm:px-3 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 shrink-0 disabled:opacity-50"
               title="Delete dish"
             >
               <Trash2 className="w-4 h-4" />
               <span className="hidden sm:inline">Delete</span>
             </button>
           )}
-          <button type="button" onClick={onClose} disabled={isSubmitting} className="btn-secondary flex-1 disabled:opacity-50">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="btn-secondary flex-1 px-3 text-xs sm:text-sm whitespace-nowrap disabled:opacity-50"
+          >
             Cancel
           </button>
           <button
             type="button"
             onClick={handleSave}
             disabled={isSubmitting}
-            className="btn-primary flex-1 flex items-center justify-center gap-1.5 disabled:opacity-50"
+            className="btn-primary flex-1 px-3 text-xs sm:text-sm whitespace-nowrap flex items-center justify-center gap-1.5 disabled:opacity-50"
           >
             {isSubmitting ? (
               <>

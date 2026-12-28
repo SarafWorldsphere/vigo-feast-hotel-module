@@ -150,13 +150,13 @@ export function DeliveryPage() {
   return (
     <div className="space-y-4 animate-fade-in">
       {/* Stage tabs with Refresh */}
-      <div className="flex items-center justify-between gap-2 pb-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto -mx-1 px-1 scrollbar-thin">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full sm:flex-1">
           {stageTabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all ${
                 activeTab === tab.id
                   ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900 shadow-sm'
                   : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
@@ -180,7 +180,7 @@ export function DeliveryPage() {
         <button
           onClick={handleRefresh}
           disabled={isRefreshing}
-          className="btn-secondary text-xs flex items-center gap-1.5 py-1.5 px-3 shrink-0"
+          className="btn-secondary text-xs flex items-center justify-center gap-1.5 py-2 sm:py-1.5 px-3 w-full sm:w-auto shrink-0 whitespace-nowrap"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
           Refresh
@@ -280,21 +280,21 @@ function DeliveryCard({ delivery, index, onClick }: { delivery: Delivery; index:
       className="card p-4 cursor-pointer hover:shadow-elevated transition-all duration-200 hover:-translate-y-0.5 animate-slide-up group"
       style={{ animationDelay: `${index * 40}ms` }}
     >
-      <div className="flex items-start justify-between mb-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <p className="font-semibold text-sm text-gray-900 dark:text-white">{delivery.shortId}</p>
-            <span className={`badge px-2 py-0.5 text-[10px] ${cfg.bg} ${cfg.text} transition-all duration-300`}>
+      <div className="flex items-start justify-between gap-2.5 mb-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <p className="font-semibold text-sm text-gray-900 dark:text-white break-all">{delivery.shortId}</p>
+            <span className={`badge px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 ${cfg.bg} ${cfg.text} transition-all duration-300`}>
               <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot} ${delivery.stage === 'WAITING_FOR_PARTNER' ? 'animate-pulse' : ''}`} />
               {cfg.label}
             </span>
           </div>
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 break-words">
             {delivery.orderShortId} • {delivery.customerName}
             {delivery.customerPhone ? ` • ${delivery.customerPhone}` : ''}
           </p>
         </div>
-        <div className="text-right">
+        <div className="text-right shrink-0">
           {Number.isFinite(delivery.order.total) ? (
             <p className="text-sm font-bold text-gray-900 dark:text-white">₹{delivery.order.total}</p>
           ) : null}
@@ -320,16 +320,16 @@ function DeliveryCard({ delivery, index, onClick }: { delivery: Delivery; index:
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-gray-900 dark:text-white truncate">{delivery.partner.name || 'Partner details unavailable'}</p>
-            <div className="flex items-center gap-2 text-[10px] text-gray-400 dark:text-gray-500">
-              {delivery.partner.rating !== undefined && <span className="flex items-center gap-0.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-gray-400 dark:text-gray-500 mt-0.5">
+              {delivery.partner.rating !== undefined && <span className="flex items-center gap-0.5 shrink-0">
                 <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                 {delivery.partner.rating}
               </span>}
-              {delivery.partner.vehicleType && <span className="flex items-center gap-0.5">
+              {delivery.partner.vehicleType && <span className="flex items-center gap-0.5 shrink-0">
                 <Bike className="w-3 h-3" />
                 {delivery.partner.vehicleType}
               </span>}
-              {delivery.partner.vehicleNumber && <span>{delivery.partner.vehicleNumber}</span>}
+              {delivery.partner.vehicleNumber && <span className="break-all">{delivery.partner.vehicleNumber}</span>}
             </div>
           </div>
           {delivery.partner.phone && (
@@ -353,7 +353,7 @@ function DeliveryCard({ delivery, index, onClick }: { delivery: Delivery; index:
       )}
 
       <div className="flex items-center justify-between gap-2 mt-3 text-[10px] text-gray-400 dark:text-gray-500">
-        <span className="flex items-center gap-1 truncate">
+        <span className="flex items-center gap-1 min-w-0 flex-1">
           <MapPin className="w-3 h-3 shrink-0" />
           <span className="truncate">{delivery.address || 'Address not available'}</span>
         </span>
@@ -400,23 +400,23 @@ function DeliveryDrawer({
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm animate-fade-in" onClick={onClose} />
       <div className="absolute right-0 top-0 bottom-0 w-full sm:w-[480px] bg-gray-50 dark:bg-gray-950 shadow-2xl animate-slide-in-right flex flex-col max-h-screen">
         {/* Header */}
-        <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 p-4 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <button onClick={onClose} className="btn-ghost p-2 -ml-2">
+        <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 p-4 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <button onClick={onClose} className="btn-ghost p-2 -ml-2 shrink-0">
               <X className="w-5 h-5" />
             </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="font-bold text-base text-gray-900 dark:text-white">{delivery.shortId}</h2>
-                <span className={`badge px-2 py-0.5 text-[10px] ${deliveryStageConfig[delivery.stage]?.bg} ${deliveryStageConfig[delivery.stage]?.text}`}>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="font-bold text-base text-gray-900 dark:text-white break-all">{delivery.shortId}</h2>
+                <span className={`badge px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 ${deliveryStageConfig[delivery.stage]?.bg} ${deliveryStageConfig[delivery.stage]?.text}`}>
                   {deliveryStageConfig[delivery.stage]?.label}
                 </span>
               </div>
-              <p className="text-xs text-gray-400 dark:text-gray-500">{delivery.orderShortId} • {delivery.customerName}</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 truncate">{delivery.orderShortId} • {delivery.customerName}</p>
             </div>
           </div>
           {delivery.etaMinutes !== undefined && (
-            <div className="text-right">
+            <div className="text-right shrink-0">
               <p className="text-lg font-bold text-gray-900 dark:text-white">{delivery.etaMinutes}m</p>
               <p className="text-xs text-gray-400 dark:text-gray-500">ETA</p>
             </div>

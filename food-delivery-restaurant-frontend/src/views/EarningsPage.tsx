@@ -164,15 +164,15 @@ export function EarningsPage() {
   ];
 
   return (
-    <div className="space-y-4 animate-fade-in">
+    <div className="space-y-4 animate-fade-in min-w-0">
       {/* Range toggle */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800 w-full sm:w-auto overflow-x-auto no-scrollbar">
           {rangeTabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => handleTabChange(tab.id)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap flex-1 sm:flex-initial text-center transition-all ${
                 activeTab === tab.id
                   ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm'
                   : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
@@ -182,11 +182,11 @@ export function EarningsPage() {
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2 ml-auto">
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
           <button
             onClick={handleRefreshAll}
             disabled={isLoading || isSettlementRefreshing}
-            className="btn-secondary text-sm"
+            className="btn-secondary text-xs sm:text-sm flex-1 sm:flex-initial justify-center whitespace-nowrap"
             title="Refresh earnings and settlements"
           >
             <RefreshCw className={`w-4 h-4 ${isLoading || isSettlementRefreshing ? 'animate-spin' : ''}`} />
@@ -194,7 +194,7 @@ export function EarningsPage() {
           </button>
           <button
             onClick={() => addToast({ type: 'success', title: 'Export started', message: 'Your earnings report is being prepared' })}
-            className="btn-secondary text-sm"
+            className="btn-secondary text-xs sm:text-sm flex-1 sm:flex-initial justify-center whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
             Export
@@ -268,26 +268,26 @@ export function EarningsPage() {
       )}
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
         {statCards.map((s, i) => {
           const Icon = s.icon;
           return (
-            <div key={i} className="stat-card animate-slide-up" style={{ animationDelay: `${i * 80}ms` }}>
-              <div className="flex items-start justify-between mb-3">
-                <div className={`w-10 h-10 rounded-xl ${s.bg} flex items-center justify-center`}>
-                  <Icon className={`w-5 h-5 ${s.color}`} />
+            <div key={i} className="stat-card min-w-0 p-4 sm:p-5 animate-slide-up" style={{ animationDelay: `${i * 80}ms` }}>
+              <div className="flex items-start justify-between gap-2 mb-3">
+                <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${s.bg} flex items-center justify-center shrink-0`}>
+                  <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${s.color}`} />
                 </div>
                 {deliveredOrders > 0 && s.label === 'Gross Sales' && (
-                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 rounded-full whitespace-nowrap">
                     {deliveredOrders} delivered
                   </span>
                 )}
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{s.label}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1 truncate">{s.label}</p>
               <CountUp
                 value={s.value}
                 prefix={s.prefix}
-                className="text-2xl font-bold text-gray-900 dark:text-white"
+                className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white break-words"
               />
             </div>
           );
@@ -295,16 +295,16 @@ export function EarningsPage() {
       </div>
 
       {/* Secondary stats */}
-      <div className="grid grid-cols-2 gap-3 lg:gap-4">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 lg:gap-4">
         {secondaryStats.map((s, i) => {
           const Icon = s.icon;
           return (
-            <div key={i} className="card p-4 flex items-center gap-3 animate-slide-up" style={{ animationDelay: `${(i + 4) * 80}ms` }}>
+            <div key={i} className="card min-w-0 p-4 flex items-center gap-3 animate-slide-up" style={{ animationDelay: `${(i + 4) * 80}ms` }}>
               <div className={`w-9 h-9 rounded-lg bg-gray-50 dark:bg-gray-800 flex items-center justify-center shrink-0`}>
                 <Icon className={`w-4 h-4 ${s.color}`} />
               </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-gray-500 dark:text-gray-400">{s.label}</p>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-gray-500 dark:text-gray-400 truncate">{s.label}</p>
                 <CountUp value={s.value} prefix={s.prefix} className="text-lg font-bold text-gray-900 dark:text-white" />
               </div>
             </div>
@@ -315,15 +315,15 @@ export function EarningsPage() {
       {/* Chart + Payout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Waterfall chart */}
-        <div className="card p-5 lg:col-span-2 animate-slide-up">
-          <div className="flex items-center justify-between mb-4">
-            <div>
+        <div className="card min-w-0 overflow-hidden p-4 sm:p-5 lg:col-span-2 animate-slide-up">
+          <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
+            <div className="min-w-0 flex-1">
               <h3 className="font-semibold text-sm text-gray-900 dark:text-white">Gross to Net Breakdown</h3>
-              <p className="text-xs text-gray-400 dark:text-gray-500">
+              <p className="text-xs text-gray-400 dark:text-gray-500 break-words mt-0.5">
                 Revenue waterfall — {earnings?.period ?? activeTab} {earnings ? `(${earnings.start_date} – ${earnings.end_date})` : ''}
               </p>
             </div>
-            <span className="badge bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+            <span className="badge shrink-0 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
               <ArrowUpRight className="w-3 h-3" />
               {activeTab === 'today' ? 'Today' : activeTab === 'week' ? 'This week' : activeTab === 'month' ? 'This month' : 'Custom'}
             </span>
@@ -338,35 +338,35 @@ export function EarningsPage() {
         </div>
 
         {/* Payout details */}
-        <div className="card p-5 animate-slide-up" style={{ animationDelay: '100ms' }}>
+        <div className="card min-w-0 p-4 sm:p-5 animate-slide-up" style={{ animationDelay: '100ms' }}>
           <div className="flex items-center gap-2 mb-4">
-            <Building2 className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+            <Building2 className="w-4 h-4 text-gray-500 dark:text-gray-400 shrink-0" />
             <h3 className="font-semibold text-sm text-gray-900 dark:text-white">Payout Details</h3>
           </div>
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400 dark:text-gray-500">Bank</span>
-              <span className="text-sm font-medium text-gray-900 dark:text-white">{payoutDetails.bankName}</span>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">Bank</span>
+              <span className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white text-right break-words">{payoutDetails.bankName}</span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400 dark:text-gray-500">Account</span>
-              <span className="text-sm font-medium text-gray-900 dark:text-white">{payoutDetails.accountNumber}</span>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">Account</span>
+              <span className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white text-right break-all">{payoutDetails.accountNumber}</span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400 dark:text-gray-500">IFSC</span>
-              <span className="text-sm font-medium text-gray-900 dark:text-white">{payoutDetails.ifsc}</span>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">IFSC</span>
+              <span className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white text-right break-all">{payoutDetails.ifsc}</span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400 dark:text-gray-500">UPI ID</span>
-              <span className="text-sm font-medium text-gray-900 dark:text-white">{payoutDetails.upiId}</span>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">UPI ID</span>
+              <span className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white text-right break-all">{payoutDetails.upiId}</span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400 dark:text-gray-500">Cycle</span>
-              <span className="text-sm font-medium text-gray-900 dark:text-white">{payoutDetails.payoutCycle}</span>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">Cycle</span>
+              <span className="text-xs sm:text-sm font-medium text-gray-900 dark:text-white text-right">{payoutDetails.payoutCycle}</span>
             </div>
             <div className="pt-3 border-t border-gray-100 dark:border-gray-800">
               <div className="flex items-center gap-2 mb-2">
-                <Calendar className="w-4 h-4 text-brand-500" />
+                <Calendar className="w-4 h-4 text-brand-500 shrink-0" />
                 <span className="text-xs text-gray-500 dark:text-gray-400">Current Period Net</span>
               </div>
               <p className="text-lg font-bold text-gray-900 dark:text-white">
@@ -381,17 +381,17 @@ export function EarningsPage() {
       </div>
 
       {/* Settlement history */}
-      <div className="card p-5 animate-slide-up">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
+      <div className="card min-w-0 p-4 sm:p-5 animate-slide-up">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-2 min-w-0">
             <h3 className="font-semibold text-sm text-gray-900 dark:text-white">Settlement History</h3>
             {totalSettlements > 0 && (
-              <span className="text-xs text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full">
+              <span className="text-xs text-gray-400 bg-gray-100 dark:bg-gray-800 px-2 py-0.5 rounded-full shrink-0">
                 {totalSettlements}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={handleRefreshSettlements}
               disabled={isSettlementRefreshing}
@@ -402,14 +402,15 @@ export function EarningsPage() {
             </button>
             <button
               onClick={() => addToast({ type: 'info', title: 'Export started', message: 'Settlement history is being prepared' })}
-              className="btn-ghost text-xs"
+              className="btn-ghost text-xs px-2 py-1.5 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" /> Export
             </button>
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full">
+        {/* Desktop table */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full min-w-[540px]">
             <thead>
               <tr className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-800">
                 <th className="pb-3">Period</th>
@@ -465,6 +466,56 @@ export function EarningsPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile settlement cards */}
+        <div className="md:hidden space-y-2.5">
+          {settlementsLoading && settlements.length === 0 ? (
+            <p className="py-6 text-center text-xs text-gray-400">Loading settlement history...</p>
+          ) : settlements.length === 0 ? (
+            <p className="py-6 text-center text-xs text-gray-400">No settlement records found.</p>
+          ) : (
+            settlements.map((s) => {
+              const cfg = settlementStatusConfig[s.status] || settlementStatusConfig.PENDING;
+              const periodLabel = s.period_start === s.period_end ? s.period_start : `${s.period_start} – ${s.period_end}`;
+              const amount = Number(s.amount ?? s.net_amount) || 0;
+              const orders = s.orders ?? s.total_orders ?? 0;
+              return (
+                <div
+                  key={s.batch_id}
+                  className="p-3 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-gray-900 dark:text-white break-words">
+                        {periodLabel}
+                      </p>
+                      <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">
+                        Settled: {s.settlement_date}
+                      </p>
+                    </div>
+                    <span className={`badge px-2 py-0.5 text-[10px] shrink-0 whitespace-nowrap ${cfg.bg} ${cfg.text}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot} ${s.status === 'PROCESSING' ? 'animate-pulse' : ''}`} />
+                      {s.status}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800 text-xs">
+                    <span className="text-gray-500 dark:text-gray-400">
+                      {orders} {orders === 1 ? 'order' : 'orders'}
+                      {s.is_simulated && (
+                        <span className="ml-1.5 text-[10px] text-gray-400 border border-gray-200 dark:border-gray-700 rounded px-1 py-0.5">
+                          Simulated
+                        </span>
+                      )}
+                    </span>
+                    <span className="font-bold text-gray-900 dark:text-white">
+                      {amount > 0 ? `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'}
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     </div>
@@ -592,7 +643,7 @@ function WaterfallChart({ steps }: { steps: { label: string; value: number; type
         'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800',
       barBg: 'bg-gradient-to-t from-rose-600 to-red-400 shadow-sm shadow-rose-500/20',
     },
-    'Taxes/Fees': {
+    'Taxes & Fees': {
       title: 'Taxes & Regulatory Fees',
       desc: 'GST and government regulatory charges',
       icon: Receipt,
@@ -687,7 +738,8 @@ function WaterfallChart({ steps }: { steps: { label: string; value: number; type
       </div>
 
       {viewMode === 'waterfall' ? (
-        <div className="pt-2">
+        <div className="overflow-x-auto no-scrollbar -mx-1 px-1 pb-1">
+          <div className="min-w-[460px] pt-2">
           {/* Main Waterfall Chart Canvas */}
           <div className="relative h-[230px] w-full select-none">
             {/* Horizontal Gridlines */}
@@ -822,6 +874,7 @@ function WaterfallChart({ steps }: { steps: { label: string; value: number; type
                 </div>
               );
             })}
+          </div>
           </div>
         </div>
       ) : (

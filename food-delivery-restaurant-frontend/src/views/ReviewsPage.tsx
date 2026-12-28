@@ -42,7 +42,7 @@ export function ReviewsPage() {
   return (
     <div className="animate-fade-in">
       {/* Tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-3 -mx-1 px-1 mb-4 scrollbar-thin">
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 mb-4">
         <button
           onClick={() => setTab('reviews')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
@@ -245,14 +245,16 @@ function ReviewCard({ review, index }: { review: FeedbackItem; index: number }) 
           <User className="w-5 h-5 text-white" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <div>
-              <p className="text-sm font-semibold text-gray-900 dark:text-white">Customer (Order #{review.order_id})</p>
-              <p className="text-xs text-gray-400 dark:text-gray-500">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1.5 mb-1.5">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-gray-900 dark:text-white break-words">
+                Customer (Order #{review.order_id})
+              </p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 break-words mt-0.5">
                 Order #{review.order_id} • {formatDate(review.created_at)}
               </p>
             </div>
-            <div className="flex items-center gap-0.5 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Star
                   key={i}
@@ -389,13 +391,13 @@ function ComplaintsTab({ addToast }: { addToast: any }) {
   return (
     <div className="space-y-4">
       {/* Header with filter chips and refresh button */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-thin flex-1 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full sm:flex-1 min-w-0">
           {filters.map((f) => (
             <button
               key={f.id}
               onClick={() => setFilter(f.id)}
-              className={`px-3 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${
+              className={`px-3 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all ${
                 filter === f.id
                   ? 'bg-gray-900 dark:bg-white text-white dark:text-gray-900'
                   : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
@@ -408,7 +410,7 @@ function ComplaintsTab({ addToast }: { addToast: any }) {
         <button
           onClick={handleRefresh}
           disabled={isRefreshing}
-          className="btn-secondary text-xs flex items-center gap-1.5 py-1.5 px-3 shrink-0"
+          className="btn-secondary text-xs flex items-center justify-center gap-1.5 py-2 sm:py-1.5 px-3 w-full sm:w-auto shrink-0 whitespace-nowrap"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
           Refresh
@@ -527,34 +529,33 @@ function ComplaintCard({
       }`}
       style={{ animationDelay: `${index * 40}ms` }}
     >
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2">
-          <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
-            <AlertCircle className="w-5 h-5 text-gray-500 dark:text-gray-400" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-sm font-semibold text-gray-900 dark:text-white">{complaint.orderShortId}</p>
-              <span className={`badge px-2 py-0.5 text-[10px] ${typeCfg.bg} ${typeCfg.text}`}>
-                {typeCfg.label}
-              </span>
-              {isHighlighted && (
-                <span className="badge px-1.5 py-0.5 text-[9px] bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300 font-bold animate-pulse">
-                  Targeted Complaint
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
-              {complaint.customerName} • {formatDate(complaint.createdAt)}
-            </p>
-          </div>
+      <div className="flex items-start gap-2.5 sm:gap-3 mb-3">
+        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+          <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 text-gray-500 dark:text-gray-400" />
         </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <span className={`badge px-2 py-0.5 text-[10px] ${statusCfg.bg} ${statusCfg.text}`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot} ${complaint.status === 'OPEN' ? 'animate-pulse' : ''}`} />
-            {statusCfg.label}
-          </span>
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-1.5">
+            <p className="text-sm font-semibold text-gray-900 dark:text-white break-all min-w-0">
+              {complaint.orderShortId}
+            </p>
+            <span className={`badge px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 ${statusCfg.bg} ${statusCfg.text}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot} ${complaint.status === 'OPEN' ? 'animate-pulse' : ''}`} />
+              {statusCfg.label}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap mt-1">
+            <span className={`badge px-2 py-0.5 text-[10px] ${typeCfg.bg} ${typeCfg.text}`}>
+              {typeCfg.label}
+            </span>
+            {isHighlighted && (
+              <span className="badge px-1.5 py-0.5 text-[9px] bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300 font-bold animate-pulse">
+                Targeted Complaint
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 break-words">
+            {complaint.customerName} • {formatDate(complaint.createdAt)}
+          </p>
         </div>
       </div>
 
@@ -657,26 +658,30 @@ function ComplaintCard({
           </div>
 
           {/* Refund Status Badge OR Issue Refund Button */}
-          <div>
+          <div className="w-full sm:w-auto">
             {linkedRefund ? (
               <button
                 type="button"
                 onClick={() => viewRefund(linkedRefund.id)}
-                className="group flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 transition-all text-xs cursor-pointer border border-gray-200 dark:border-gray-700"
+                className="group w-full sm:w-auto flex items-center justify-between sm:justify-start gap-1.5 px-2.5 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 transition-all text-xs cursor-pointer border border-gray-200 dark:border-gray-700"
                 title="Click to view linked refund drawer"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-brand-500 group-hover:-rotate-45 transition-transform" />
-                <span className="font-semibold text-gray-700 dark:text-gray-200">
-                  Refund:
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <RotateCcw className="w-3.5 h-3.5 text-brand-500 group-hover:-rotate-45 transition-transform shrink-0" />
+                  <span className="font-semibold text-gray-700 dark:text-gray-200">
+                    Refund:
+                  </span>
                 </span>
-                <RefundStatusChip status={linkedRefund.status} size="sm" />
-                <ArrowRight className="w-3 h-3 text-gray-400 group-hover:translate-x-0.5 transition-transform" />
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <RefundStatusChip status={linkedRefund.status} size="xs" />
+                  <ArrowRight className="w-3 h-3 text-gray-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </span>
               </button>
             ) : (!linkedRefund && complaint.status === 'RESOLVED') ? (
               <button
                 type="button"
                 onClick={handleIssueRefund}
-                className="btn-secondary text-xs flex items-center gap-1.5"
+                className="btn-secondary text-xs w-full sm:w-auto flex items-center justify-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-brand-500" />
                 Issue Refund
