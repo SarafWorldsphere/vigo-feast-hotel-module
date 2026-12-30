@@ -696,12 +696,20 @@ export async function uploadFileToPresignedUrl(
   });
 }
 
+export interface MenuItemImageResponse {
+  id: string;
+  image_url: string;
+  display_order: number;
+  is_primary?: boolean;
+}
+
 export interface MenuItemCreateRequest {
   category_id?: string;
   category_name?: string;
   name: string;
   description?: string | null;
   image_key?: string | null;
+  image_keys?: string[] | null;
   image_url?: string | null;
   base_price: number;
   food_type: 'VEG' | 'NON_VEG' | 'EGG';
@@ -714,6 +722,7 @@ export interface MenuItemResponse {
   name: string;
   description?: string | null;
   image_url?: string | null;
+  images?: MenuItemImageResponse[];
   base_price: number;
   food_type: string;
   preparation_time_minutes: number;

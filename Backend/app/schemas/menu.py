@@ -38,15 +38,43 @@ class CategoryAvailabilityResponse(CategoryResponse):
     availability_status: str
 
 
+class MenuItemImageResponse(BaseModel):
+    id: str
+    image_url: str
+    display_order: int = 0
+    is_primary: bool = False
+
+
 class MenuItemCreateRequest(BaseModel):
     category_id: UUID | None = None
     category_name: str | None = None
     name: str = Field(min_length=1, max_length=200)
     description: str | None = None
     image_key: str | None = None
+    image_keys: list[str] | None = None
     base_price: Decimal = Field(ge=0, max_digits=10, decimal_places=2)
     food_type: Literal["VEG", "NON_VEG", "EGG"] = "VEG"
     preparation_time_minutes: int = Field(default=10, ge=0)
+
+    @field_validator("image_keys", mode="before")
+    @classmethod
+    def validate_image_keys(cls, v):
+        if v is None:
+            return None
+        if not isinstance(v, list):
+            raise ValueError("image_keys must be a list of object keys")
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for entry in v:
+            if not isinstance(entry, str):
+                raise ValueError("Each image key must be a string")
+            trimmed = entry.strip()
+            if trimmed and trimmed not in seen:
+                seen.add(trimmed)
+                cleaned.append(trimmed)
+        if len(cleaned) > 4:
+            raise ValueError("Maximum 4 images are allowed per menu item.")
+        return cleaned
 
     @field_validator("name", mode="before")
     @classmethod
@@ -92,6 +120,7 @@ class MenuItemResponse(BaseModel):
     name: str
     description: str | None
     image_url: str | None = None
+    images: list[MenuItemImageResponse] = Field(default_factory=list)
     base_price: Decimal
     food_type: str
     preparation_time_minutes: int

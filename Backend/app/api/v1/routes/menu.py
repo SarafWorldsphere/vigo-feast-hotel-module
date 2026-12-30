@@ -7,7 +7,7 @@ from uuid import UUID
 from botocore.exceptions import ClientError
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ from app.db.database import get_db
 from app.models.media_upload import MediaUpload
 from app.models.menu_category import MenuCategory
 from app.models.menu_item import MenuItem
+from app.models.menu_item_image import MenuItemImage
 from app.models.offer import OfferItem
 from app.models.order_item import OrderItem
 from app.models.restaurant import Restaurant
@@ -40,6 +41,8 @@ from app.services.s3_service import (
 )
 
 logger = logging.getLogger(__name__)
+
+MAX_MENU_ITEM_IMAGES = 4
 
 router = APIRouter(
     prefix="/menu",
@@ -427,12 +430,22 @@ def delete_category(
         .all()
     )
 
-    # Collect unique image keys before soft-deleting items
+    # Collect unique image keys (cover + multi-image gallery) before soft-deleting items
+    item_ids = [item.id for item in items]
     image_keys = {
         item.image_key
         for item in items
         if item.image_key
     }
+    if item_ids and _has_menu_item_images_table(db):
+        extra_keys = (
+            db.query(MenuItemImage.object_key)
+            .filter(MenuItemImage.menu_item_id.in_(item_ids))
+            .all()
+        )
+        for (obj_key,) in extra_keys:
+            if obj_key:
+                image_keys.add(obj_key)
 
     # 3. Soft-delete category
     category.is_deleted = True
@@ -455,48 +468,16 @@ def delete_category(
         )
 
     # 4. Clean up S3 images
-    images_deleted = 0
-    images_skipped = 0
-    images_pending = 0
-
     logger.info(
         "Initiating S3 image cleanup for category %s. Image keys collected: %s",
         category.id,
         image_keys,
     )
-
-    for raw_key in image_keys:
-        clean_key = extract_s3_key(raw_key)
-        if not clean_key:
-            logger.info("Key %r is not an S3 key; skipping S3 deletion.", raw_key)
-            images_skipped += 1
-            continue
-
-        try:
-            # Check whether another active menu item uses the same image
-            image_in_use = (
-                db.query(MenuItem.id)
-                .filter(
-                    (MenuItem.image_key == raw_key) | (MenuItem.image_key == clean_key),
-                    MenuItem.is_deleted.is_(False),
-                )
-                .first()
-            )
-            if image_in_use:
-                logger.info(
-                    "Image key %s is in use by another active item; skipping deletion.",
-                    clean_key,
-                )
-                images_skipped += 1
-            else:
-                was_deleted = delete_s3_object(clean_key)
-                if was_deleted:
-                    images_deleted += 1
-                else:
-                    images_skipped += 1
-        except Exception:
-            images_pending += 1
-            logger.exception("Failed to delete S3 image: %s", clean_key)
+    images_deleted, images_skipped, images_pending = _cleanup_unused_s3_keys(
+        db=db,
+        restaurant_id=category.restaurant_id,
+        raw_keys=image_keys,
+    )
 
     # 5. Return result
     return {
@@ -510,13 +491,240 @@ def delete_category(
     }
 
 
-def build_menu_item_response(item: MenuItem) -> dict:
-    data = MenuItemResponse.model_validate(item).model_dump()
-    data["image_url"] = (
-        resolve_media_url(item.image_key)
-        if item.image_key
-        else None
+def _has_menu_item_images_table(db: Session) -> bool:
+    """Return True if vgf_menu_item_images exists on the session's active connection."""
+    conn = db.connection()
+    return bool(inspect(conn).has_table(MenuItemImage.__tablename__))
+
+
+def _load_item_images_map(
+    db: Session,
+    item_ids: list[UUID],
+) -> dict[UUID, list[MenuItemImage]]:
+    """Batch-load ordered MenuItemImage rows keyed by menu_item_id."""
+    if not item_ids or not _has_menu_item_images_table(db):
+        return {}
+    rows = (
+        db.query(MenuItemImage)
+        .filter(MenuItemImage.menu_item_id.in_(item_ids))
+        .order_by(MenuItemImage.display_order.asc(), MenuItemImage.created_at.asc())
+        .all()
     )
+    grouped: dict[UUID, list[MenuItemImage]] = {}
+    for row in rows:
+        grouped.setdefault(row.menu_item_id, []).append(row)
+    return grouped
+
+
+def _get_item_images(db: Session, menu_item: MenuItem) -> list[MenuItemImage]:
+    """Load ordered MenuItemImage rows for a single menu item."""
+    return _load_item_images_map(db, [menu_item.id]).get(menu_item.id, [])
+
+
+def _validate_confirmed_menu_image(
+    db: Session,
+    restaurant_id: UUID,
+    raw_object_key: str,
+) -> str:
+    """Verify key belongs to restaurant's menu folder and is confirmed in MediaUpload."""
+    object_key = (raw_object_key or "").strip()
+    expected_prefix = f"restaurants/{restaurant_id}/menu/"
+    if not object_key.startswith(expected_prefix):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid image key for this restaurant.",
+        )
+
+    confirmed_upload = (
+        db.query(MediaUpload)
+        .filter(
+            MediaUpload.object_key == object_key,
+            MediaUpload.restaurant_id == restaurant_id,
+            MediaUpload.media_type == "MENU_IMAGE",
+            MediaUpload.status == "CONFIRMED",
+        )
+        .first()
+    )
+    if not confirmed_upload:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Image upload must be confirmed before attaching it to a menu item.",
+        )
+    return object_key
+
+
+def _sync_primary_image_fields(
+    menu_item: MenuItem,
+    images: list[MenuItemImage],
+) -> list[MenuItemImage]:
+    """Re-index display_order and keep MenuItem.image_key synced to the first image."""
+    ordered = sorted(images, key=lambda img: (img.display_order, img.created_at or datetime.min.replace(tzinfo=timezone.utc)))
+    for idx, img in enumerate(ordered):
+        img.display_order = idx
+        img.is_primary = idx == 0
+    menu_item.image_key = ordered[0].object_key if ordered else None
+    return ordered
+
+
+def _build_candidate_keys(raw_key: str, clean_key: str) -> list[str]:
+    """Return deduplicated stored variants of an S3 key for DB lookups."""
+    candidates = list(dict.fromkeys(k for k in (raw_key, clean_key) if k))
+    if clean_key.startswith("restaurants/"):
+        public_url = generate_public_url(clean_key)
+        if public_url not in candidates:
+            candidates.append(public_url)
+    return candidates
+
+
+def _is_s3_key_in_use(
+    db: Session,
+    candidate_keys: list[str],
+    exclude_item_id: UUID | None = None,
+) -> bool:
+    """Return True if any active menu item or item image still references candidate_keys."""
+    item_query = db.query(MenuItem.id).filter(
+        MenuItem.image_key.in_(candidate_keys),
+        MenuItem.is_deleted.is_(False),
+    )
+    if exclude_item_id is not None:
+        item_query = item_query.filter(MenuItem.id != exclude_item_id)
+    if item_query.first() is not None:
+        return True
+
+    if _has_menu_item_images_table(db):
+        img_query = (
+            db.query(MenuItemImage.id)
+            .join(MenuItem, MenuItem.id == MenuItemImage.menu_item_id)
+            .filter(
+                MenuItemImage.object_key.in_(candidate_keys),
+                MenuItem.is_deleted.is_(False),
+            )
+        )
+        if exclude_item_id is not None:
+            img_query = img_query.filter(MenuItemImage.menu_item_id != exclude_item_id)
+        if img_query.first() is not None:
+            return True
+
+    return False
+
+
+def _cleanup_unused_s3_keys(
+    db: Session,
+    restaurant_id: UUID,
+    raw_keys: set[str] | list[str],
+    exclude_item_id: UUID | None = None,
+) -> tuple[int, int, int]:
+    """Delete unreferenced S3 objects and update MediaUpload tracking rows."""
+    images_deleted = 0
+    images_skipped = 0
+    images_pending = 0
+    seen_clean: set[str] = set()
+
+    for raw_key in raw_keys:
+        if not raw_key:
+            continue
+        clean_key = extract_s3_key(raw_key)
+        if not clean_key:
+            logger.info("Key %r is not an S3 key; skipping S3 deletion.", raw_key)
+            images_skipped += 1
+            continue
+        if clean_key in seen_clean:
+            continue
+        seen_clean.add(clean_key)
+
+        candidate_keys = _build_candidate_keys(raw_key, clean_key)
+        if _is_s3_key_in_use(db, candidate_keys, exclude_item_id=exclude_item_id):
+            logger.info(
+                "Image key %s is still in use by another active menu item; skipping deletion.",
+                clean_key,
+            )
+            images_skipped += 1
+            continue
+
+        upload_records = (
+            db.query(MediaUpload)
+            .filter(
+                MediaUpload.restaurant_id == restaurant_id,
+                MediaUpload.object_key.in_(candidate_keys),
+            )
+            .all()
+        )
+        try:
+            was_deleted = bool(delete_s3_object(clean_key))
+            now_utc = datetime.now(timezone.utc)
+            for record in upload_records:
+                record.status = "DELETED"
+                record.deleted_at = now_utc
+            db.commit()
+            if was_deleted:
+                images_deleted += 1
+            else:
+                images_skipped += 1
+        except Exception:
+            db.rollback()
+            images_pending += 1
+            logger.exception("Failed to delete S3 image: %s", clean_key)
+            try:
+                db.query(MediaUpload).filter(
+                    MediaUpload.restaurant_id == restaurant_id,
+                    MediaUpload.object_key.in_(candidate_keys),
+                ).update(
+                    {"status": "DELETION_PENDING"},
+                    synchronize_session=False,
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.exception(
+                    "Failed to mark MediaUpload as DELETION_PENDING for key %s",
+                    clean_key,
+                )
+
+    return images_deleted, images_skipped, images_pending
+
+
+def build_menu_item_response(
+    item: MenuItem,
+    images: list[MenuItemImage] | None = None,
+) -> dict:
+    data = MenuItemResponse.model_validate(item).model_dump()
+    serialized_images: list[dict] = []
+
+    if images:
+        ordered = sorted(
+            images,
+            key=lambda img: (img.display_order, img.created_at or datetime.min.replace(tzinfo=timezone.utc)),
+        )
+        for idx, img in enumerate(ordered):
+            resolved = resolve_media_url(img.object_key)
+            if resolved:
+                serialized_images.append(
+                    {
+                        "id": str(img.id),
+                        "image_url": resolved,
+                        "display_order": img.display_order,
+                        "is_primary": idx == 0,
+                    }
+                )
+
+    if serialized_images:
+        data["images"] = serialized_images
+        data["image_url"] = serialized_images[0]["image_url"]
+    else:
+        fallback_url = resolve_media_url(item.image_key) if item.image_key else None
+        data["image_url"] = fallback_url
+        data["images"] = (
+            [
+                {
+                    "id": "primary",
+                    "image_url": fallback_url,
+                    "display_order": 0,
+                    "is_primary": True,
+                }
+            ]
+            if fallback_url
+            else []
+        )
     return data
 
 
@@ -616,23 +824,25 @@ def create_menu_item(
             db.commit()
             db.refresh(category)
 
-    if request.image_key:
-        confirmed_upload = (
-            db.query(MediaUpload)
-            .filter(
-                MediaUpload.object_key == request.image_key,
-                MediaUpload.restaurant_id == restaurant.id,
-                MediaUpload.media_type == "MENU_IMAGE",
-                MediaUpload.status == "CONFIRMED",
-            )
-            .first()
+    ordered_keys: list[str] = []
+    if request.image_keys:
+        for raw_key in request.image_keys:
+            trimmed = raw_key.strip()
+            if trimmed and trimmed not in ordered_keys:
+                ordered_keys.append(trimmed)
+    elif request.image_key and request.image_key.strip():
+        ordered_keys.append(request.image_key.strip())
+
+    if len(ordered_keys) > MAX_MENU_ITEM_IMAGES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Maximum {MAX_MENU_ITEM_IMAGES} images are allowed per menu item.",
         )
 
-        if not confirmed_upload:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Image upload must be confirmed before attaching it to a menu item.",
-            )
+    validated_keys = [
+        _validate_confirmed_menu_image(db, restaurant.id, key)
+        for key in ordered_keys
+    ]
 
     # 3. Find the next display order inside this category
     max_order = (
@@ -647,13 +857,17 @@ def create_menu_item(
 
     next_order = (max_order or 0) + 1
 
-    # 4. Create menu item row in database
+    has_images_table = bool(validated_keys) and _has_menu_item_images_table(db)
+    new_item_id = uuid.uuid4()
+
+    # 4. Create menu item row in database (first uploaded image is cover)
     menu_item = MenuItem(
+        id=new_item_id,
         restaurant_id=restaurant.id,
         category_id=category.id,
         name=request.name,
         description=request.description,
-        image_key=request.image_key,
+        image_key=validated_keys[0] if validated_keys else None,
         base_price=request.base_price,
         food_type=request.food_type,
         preparation_time_minutes=request.preparation_time_minutes,
@@ -664,10 +878,25 @@ def create_menu_item(
     )
 
     db.add(menu_item)
+    db.flush()
+
+    created_images: list[MenuItemImage] = []
+    if has_images_table:
+        for idx, key in enumerate(validated_keys):
+            img_row = MenuItemImage(
+                menu_item_id=menu_item.id,
+                restaurant_id=restaurant.id,
+                object_key=key,
+                display_order=idx,
+                is_primary=(idx == 0),
+            )
+            db.add(img_row)
+            created_images.append(img_row)
+
     db.commit()
     db.refresh(menu_item)
 
-    return build_menu_item_response(menu_item)
+    return build_menu_item_response(menu_item, created_images)
 
 
 @router.get(
@@ -700,12 +929,8 @@ def list_menu_items(
         .all()
     )
 
-    results = []
-
-    for item in items:
-        results.append(build_menu_item_response(item))
-
-    return results
+    images_map = _load_item_images_map(db, [item.id for item in items])
+    return [build_menu_item_response(item, images_map.get(item.id)) for item in items]
 
 
 @router.patch(
@@ -736,11 +961,11 @@ def update_menu_item_availability(
             detail="Menu item not found for your restaurant.",
         )
 
-    # 2. Update availability and commit (avoids extra db.refresh round-trip over network)
+    # 2. Update availability and commit
     menu_item.availability_status = request.availability_status
     db.commit()
 
-    return build_menu_item_response(menu_item)
+    return build_menu_item_response(menu_item, _get_item_images(db, menu_item))
 
 
 @router.patch(
@@ -841,7 +1066,188 @@ def update_menu_item(
             detail="Unable to update menu item.",
         )
 
-    return build_menu_item_response(menu_item)
+    return build_menu_item_response(menu_item, _get_item_images(db, menu_item))
+
+
+@router.post(
+    "/items/{item_id}/images",
+    response_model=MenuItemResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_menu_item_image(
+    item_id: UUID,
+    request: MenuItemImageUpdateRequest,
+    owner: RestaurantOwner = Depends(get_current_owner),
+    db: Session = Depends(get_db),
+):
+    """Attach an additional confirmed S3 menu image to an item (max 4, first = cover)."""
+    menu_item = (
+        db.query(MenuItem)
+        .join(Restaurant, Restaurant.id == MenuItem.restaurant_id)
+        .filter(
+            MenuItem.id == item_id,
+            Restaurant.owner_id == owner.id,
+            MenuItem.is_deleted.is_(False),
+        )
+        .first()
+    )
+    if not menu_item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Menu item not found for your restaurant.",
+        )
+
+    if not _has_menu_item_images_table(db):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Multi-image storage table is not initialized.",
+        )
+
+    validated_key = _validate_confirmed_menu_image(
+        db=db,
+        restaurant_id=menu_item.restaurant_id,
+        raw_object_key=request.object_key,
+    )
+
+    existing_images = _get_item_images(db, menu_item)
+
+    # Preserve pre-existing legacy cover image row if not yet backfilled into child table
+    if not existing_images and menu_item.image_key:
+        legacy_key = menu_item.image_key.strip()
+        if legacy_key and legacy_key != validated_key:
+            legacy_row = MenuItemImage(
+                menu_item_id=menu_item.id,
+                restaurant_id=menu_item.restaurant_id,
+                object_key=legacy_key,
+                display_order=0,
+                is_primary=True,
+            )
+            db.add(legacy_row)
+            existing_images.append(legacy_row)
+
+    if any(img.object_key == validated_key for img in existing_images):
+        return build_menu_item_response(menu_item, existing_images)
+
+    if len(existing_images) >= MAX_MENU_ITEM_IMAGES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Maximum {MAX_MENU_ITEM_IMAGES} images are allowed per menu item.",
+        )
+
+    next_order = len(existing_images)
+    new_image = MenuItemImage(
+        menu_item_id=menu_item.id,
+        restaurant_id=menu_item.restaurant_id,
+        object_key=validated_key,
+        display_order=next_order,
+        is_primary=(next_order == 0),
+    )
+    db.add(new_image)
+    existing_images.append(new_image)
+    ordered_images = _sync_primary_image_fields(menu_item, existing_images)
+
+    try:
+        db.commit()
+        db.refresh(menu_item)
+        db.refresh(new_image)
+    except Exception:
+        db.rollback()
+        logger.exception("Failed to attach image %s to menu item %s", validated_key, item_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to add menu item image.",
+        )
+
+    return build_menu_item_response(menu_item, ordered_images)
+
+
+@router.delete(
+    "/items/{item_id}/images/{image_id}",
+    status_code=status.HTTP_200_OK,
+)
+def delete_menu_item_image(
+    item_id: UUID,
+    image_id: UUID,
+    owner: RestaurantOwner = Depends(get_current_owner),
+    db: Session = Depends(get_db),
+):
+    """Remove a single image from a menu item, promote the next image to cover, and clean up S3."""
+    menu_item = (
+        db.query(MenuItem)
+        .join(Restaurant, Restaurant.id == MenuItem.restaurant_id)
+        .filter(
+            MenuItem.id == item_id,
+            Restaurant.owner_id == owner.id,
+            MenuItem.is_deleted.is_(False),
+        )
+        .first()
+    )
+    if not menu_item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Menu item not found for your restaurant.",
+        )
+
+    if not _has_menu_item_images_table(db):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Menu item image not found.",
+        )
+
+    target_image = (
+        db.query(MenuItemImage)
+        .filter(
+            MenuItemImage.id == image_id,
+            MenuItemImage.menu_item_id == menu_item.id,
+        )
+        .first()
+    )
+    if not target_image:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Menu item image not found.",
+        )
+
+    restaurant_id = menu_item.restaurant_id
+    deleted_key = target_image.object_key
+
+    db.delete(target_image)
+    db.flush()
+
+    remaining_images = (
+        db.query(MenuItemImage)
+        .filter(MenuItemImage.menu_item_id == menu_item.id)
+        .order_by(MenuItemImage.display_order.asc(), MenuItemImage.created_at.asc())
+        .all()
+    )
+    ordered_images = _sync_primary_image_fields(menu_item, remaining_images)
+
+    try:
+        db.commit()
+        db.refresh(menu_item)
+    except Exception:
+        db.rollback()
+        logger.exception("Failed to delete image %s on menu item %s", image_id, item_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to delete menu item image.",
+        )
+
+    deleted_count, _, pending_count = _cleanup_unused_s3_keys(
+        db=db,
+        restaurant_id=restaurant_id,
+        raw_keys=[deleted_key],
+    )
+
+    return {
+        "success": True,
+        "message": "Menu item image deleted successfully",
+        "item_id": str(item_id),
+        "image_id": str(image_id),
+        "image_deleted": deleted_count > 0,
+        "image_cleanup_pending": pending_count > 0,
+        "item": build_menu_item_response(menu_item, ordered_images),
+    }
 
 
 @router.patch(
@@ -872,39 +1278,30 @@ def update_menu_item_image(
             detail="Menu item not found for your restaurant.",
         )
 
-    # 2. Validate that the new key belongs to this restaurant
-    expected_prefix = (
-        f"restaurants/{menu_item.restaurant_id}/menu/"
+    # 2. Validate that the new key belongs to this restaurant and is confirmed
+    validated_key = _validate_confirmed_menu_image(
+        db=db,
+        restaurant_id=menu_item.restaurant_id,
+        raw_object_key=request.object_key,
     )
 
-    if not request.object_key.startswith(expected_prefix):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid image key for this restaurant.",
-        )
-
-    # 3. Verify that this image was uploaded and confirmed
-    confirmed_upload = (
-        db.query(MediaUpload)
-        .filter(
-            MediaUpload.object_key == request.object_key,
-            MediaUpload.restaurant_id == menu_item.restaurant_id,
-            MediaUpload.media_type == "MENU_IMAGE",
-            MediaUpload.status == "CONFIRMED",
-        )
-        .first()
-    )
-
-    if not confirmed_upload:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Image upload must be confirmed before updating.",
-        )
-
-    # 4. Replace existing image reference
-    old_image_key = menu_item.image_key
-
-    menu_item.image_key = request.object_key
+    # 3. Replace cover image reference (and primary row in vgf_menu_item_images if present)
+    menu_item.image_key = validated_key
+    existing_images = _get_item_images(db, menu_item)
+    if _has_menu_item_images_table(db):
+        if existing_images:
+            existing_images[0].object_key = validated_key
+            existing_images[0].is_primary = True
+        else:
+            primary_row = MenuItemImage(
+                menu_item_id=menu_item.id,
+                restaurant_id=menu_item.restaurant_id,
+                object_key=validated_key,
+                display_order=0,
+                is_primary=True,
+            )
+            db.add(primary_row)
+            existing_images = [primary_row]
 
     try:
         db.commit()
@@ -916,8 +1313,8 @@ def update_menu_item_image(
             detail="Unable to update menu item image.",
         )
 
-    # 5. Return updated menu item
-    return build_menu_item_response(menu_item)
+    # 4. Return updated menu item
+    return build_menu_item_response(menu_item, existing_images)
 
 
 @router.delete(
@@ -948,10 +1345,20 @@ def delete_menu_item(
             detail="Menu item not found for your restaurant.",
         )
 
-    # 2. Preserve key & restaurant reference before mutating/deleting the item row
+    # 2. Preserve all image keys & restaurant reference before mutating/deleting the item row
     restaurant_id = menu_item.restaurant_id
-    image_key = menu_item.image_key
-    clean_key = extract_s3_key(image_key) if image_key else None
+    collected_keys: list[str] = []
+    if menu_item.image_key:
+        collected_keys.append(menu_item.image_key)
+    has_images_table = _has_menu_item_images_table(db)
+    if has_images_table:
+        extra_images = _get_item_images(db, menu_item)
+        for img in extra_images:
+            if img.object_key and img.object_key not in collected_keys:
+                collected_keys.append(img.object_key)
+        db.query(MenuItemImage).filter(
+            MenuItemImage.menu_item_id == item_id
+        ).delete(synchronize_session=False)
 
     # Remove any offer-item mappings referencing this menu item
     db.query(OfferItem).filter(
@@ -989,6 +1396,10 @@ def delete_menu_item(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail="Failed to delete menu item.",
                 )
+            if has_images_table:
+                db.query(MenuItemImage).filter(
+                    MenuItemImage.menu_item_id == item_id
+                ).delete(synchronize_session=False)
             db.query(OfferItem).filter(
                 OfferItem.menu_item_id == item_id
             ).delete(synchronize_session=False)
@@ -1003,6 +1414,7 @@ def delete_menu_item(
     if not hard_deleted:
         menu_item.is_deleted = True
         menu_item.is_active = False
+        menu_item.image_key = None
         try:
             db.commit()
         except Exception:
@@ -1013,101 +1425,13 @@ def delete_menu_item(
                 detail="Failed to delete menu item.",
             )
 
-    # 4. Delete the image from S3 (unless shared by another active item) and update upload tracking
-    image_deleted = False
-    image_cleanup_pending = False
-
-    if clean_key:
-        candidate_keys = list(dict.fromkeys(k for k in (image_key, clean_key) if k))
-        if clean_key.startswith("restaurants/"):
-            public_url = generate_public_url(clean_key)
-            if public_url not in candidate_keys:
-                candidate_keys.append(public_url)
-
-        image_in_use = (
-            db.query(MenuItem.id)
-            .filter(
-                MenuItem.image_key.in_(candidate_keys),
-                MenuItem.id != item_id,
-                MenuItem.is_deleted.is_(False),
-            )
-            .first()
-            is not None
-        )
-
-        if image_in_use:
-            logger.info(
-                "Image %s is still in use by another active menu item; skipping S3 deletion.",
-                clean_key,
-            )
-            if not hard_deleted:
-                try:
-                    menu_item.image_key = None
-                    db.commit()
-                except Exception:
-                    db.rollback()
-                    logger.exception(
-                        "Failed to clear shared image_key on soft-deleted menu item %s",
-                        item_id,
-                    )
-        else:
-            upload_records = (
-                db.query(MediaUpload)
-                .filter(
-                    MediaUpload.restaurant_id == restaurant_id,
-                    MediaUpload.object_key.in_(candidate_keys),
-                )
-                .all()
-            )
-            try:
-                image_deleted = bool(delete_s3_object(clean_key))
-                now_utc = datetime.now(timezone.utc)
-                for record in upload_records:
-                    record.status = "DELETED"
-                    record.deleted_at = now_utc
-                if not hard_deleted:
-                    menu_item.image_key = None
-                db.commit()
-            except Exception:
-                db.rollback()
-                image_deleted = False
-                image_cleanup_pending = True
-                logger.exception(
-                    "Menu item %s was removed from menu, but S3 image cleanup failed: %s",
-                    item_id,
-                    clean_key,
-                )
-                try:
-                    db.query(MediaUpload).filter(
-                        MediaUpload.restaurant_id == restaurant_id,
-                        MediaUpload.object_key.in_(candidate_keys),
-                    ).update(
-                        {"status": "DELETION_PENDING"},
-                        synchronize_session=False,
-                    )
-                    db.commit()
-                except Exception:
-                    db.rollback()
-                    logger.exception(
-                        "Failed to mark MediaUpload as DELETION_PENDING for key %s",
-                        clean_key,
-                    )
-    elif image_key:
-        logger.info(
-            "Menu item %s deleted with non-S3 image reference %r; skipping S3 deletion.",
-            item_id,
-            image_key,
-        )
-        if not hard_deleted:
-            try:
-                menu_item.image_key = None
-                db.commit()
-            except Exception:
-                db.rollback()
-                logger.exception(
-                    "Failed to clear non-S3 image_key on soft-deleted menu item %s",
-                    item_id,
-                )
+    # 4. Delete unused images from S3 (skipping keys still shared by other active items)
+    deleted_count, _, pending_count = _cleanup_unused_s3_keys(
+        db=db,
+        restaurant_id=restaurant_id,
+        raw_keys=collected_keys,
+        exclude_item_id=item_id,
+    )
 
     # 5. Return the result
     return {
@@ -1115,6 +1439,6 @@ def delete_menu_item(
         "message": "Menu item deleted successfully",
         "item_id": str(item_id),
         "deleted_from_db": hard_deleted,
-        "image_deleted": image_deleted,
-        "image_cleanup_pending": image_cleanup_pending,
+        "image_deleted": deleted_count > 0,
+        "image_cleanup_pending": pending_count > 0,
     }

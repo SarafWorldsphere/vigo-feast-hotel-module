@@ -2,6 +2,13 @@ import type { PaymentStatus } from '@/types/order';
 
 export type ItemAvailability = 'AVAILABLE' | 'TEMP_UNAVAILABLE' | 'OUT_OF_STOCK';
 
+export interface MenuItemImage {
+  id: string;
+  image_url: string;
+  display_order: number;
+  is_primary?: boolean;
+}
+
 export interface MenuItem {
   id: string;
   category_id?: string;
@@ -13,6 +20,7 @@ export interface MenuItem {
   availability: ItemAvailability;
   image: string;
   image_url?: string;
+  images?: MenuItemImage[];
   rating: number;
   totalOrders: number;
   foodType?: 'VEG' | 'NON_VEG' | 'EGG';

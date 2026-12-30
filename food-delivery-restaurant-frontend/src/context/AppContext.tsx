@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react';
 import { io, Socket } from 'socket.io-client';
 import {
-  MenuItem, Category, ItemAvailability,
+  MenuItem, MenuItemImage, Category, ItemAvailability,
   Refund, Complaint, ComplaintType, ComplaintStatus,
   Offer,
 } from '@/data/mockData';
@@ -208,6 +208,51 @@ export function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used within AppProvider');
   return ctx;
+}
+
+function normalizeMenuItemImages(
+  response: Pick<MenuItemResponse, 'image_url' | 'images'>
+): MenuItemImage[] {
+  if (Array.isArray(response.images) && response.images.length > 0) {
+    return [...response.images]
+      .filter((img) => Boolean(img?.image_url))
+      .sort((a, b) => a.display_order - b.display_order);
+  }
+  if (response.image_url) {
+    return [
+      {
+        id: 'primary',
+        image_url: response.image_url,
+        display_order: 0,
+        is_primary: true,
+      },
+    ];
+  }
+  return [];
+}
+
+function mapBackendMenuItemToFrontend(
+  it: MenuItemResponse,
+  categoryName: string
+): MenuItem {
+  const images = normalizeMenuItemImages(it);
+  const coverUrl = images[0]?.image_url || it.image_url || undefined;
+  return {
+    id: it.id,
+    category_id: it.category_id,
+    name: it.name,
+    description: it.description || '',
+    price: Number(it.base_price),
+    category: categoryName,
+    prepTime: it.preparation_time_minutes,
+    availability: (it.availability_status as ItemAvailability) || 'AVAILABLE',
+    image: coverUrl || 'placeholder',
+    image_url: coverUrl,
+    images,
+    rating: 5.0,
+    totalOrders: 0,
+    foodType: (it.food_type as any) || 'VEG',
+  };
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -1305,9 +1350,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (updates.foodType !== undefined) payload.food_type = updates.foodType;
       if (updates.prepTime !== undefined) payload.preparation_time_minutes = updates.prepTime;
 
-      // Support local optimistic-only updates (e.g. toggling availability before dedicated availability call)
+      // Support local optimistic-only updates (e.g. toggling availability or syncing updated images)
       if (Object.keys(payload).length === 0) {
-        setMenuItems((prev) => prev.map((m) => (m.id === id ? { ...m, ...updates } : m)));
+        setMenuItems((prev) =>
+          prev.map((m) => {
+            if (m.id !== id) return m;
+            const next = { ...m, ...updates };
+            if (updates.images !== undefined) {
+              const coverUrl = updates.images[0]?.image_url;
+              next.image = coverUrl || 'placeholder';
+              next.image_url = coverUrl;
+            }
+            return next;
+          })
+        );
         return;
       }
 
@@ -1319,19 +1375,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setMenuItems((prev) =>
         prev.map((m) =>
           m.id === id
-            ? {
-              ...m,
-              ...updates,
-              name: response.name,
-              description: response.description || '',
-              price: Number(response.base_price),
-              category: resolvedCategory,
-              category_id: response.category_id,
-              prepTime: response.preparation_time_minutes,
-              foodType: (response.food_type as any) || m.foodType,
-              image: response.image_url || m.image,
-              image_url: response.image_url || m.image_url,
-            }
+            ? (() => {
+              const nextImages = updates.images ?? normalizeMenuItemImages(response);
+              const resolvedCover = nextImages[0]?.image_url || response.image_url || updates.image_url || m.image_url;
+              return {
+                ...m,
+                ...updates,
+                name: response.name,
+                description: response.description || '',
+                price: Number(response.base_price),
+                category: resolvedCategory,
+                category_id: response.category_id,
+                prepTime: response.preparation_time_minutes,
+                foodType: (response.food_type as any) || m.foodType,
+                images: nextImages.length > 0 ? nextImages : m.images,
+                image: updates.images !== undefined ? (nextImages[0]?.image_url || 'placeholder') : (resolvedCover || m.image),
+                image_url: updates.images !== undefined ? nextImages[0]?.image_url : resolvedCover,
+              };
+            })()
             : m
         )
       );
@@ -1362,17 +1423,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return { ...existing, availability: resolvedAvailability };
     }
     return {
-      id,
-      name: response.name,
-      description: response.description || '',
-      price: Number(response.base_price),
-      category: '',
-      prepTime: response.preparation_time_minutes,
+      ...mapBackendMenuItemToFrontend(response, ''),
       availability: resolvedAvailability,
-      image: response.image_url || 'placeholder',
-      rating: 5.0,
-      totalOrders: 0,
-      foodType: 'VEG',
     };
   }, [menuItems]);
 
@@ -1389,21 +1441,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const apiItems = await apiGetMenuItems();
       if (Array.isArray(apiItems)) {
         const catMap = new Map(categories.map((c) => [c.id, c.name]));
-        const mappedDb: MenuItem[] = apiItems.map((it) => ({
-          id: it.id,
-          category_id: it.category_id,
-          name: it.name,
-          description: it.description || '',
-          price: Number(it.base_price),
-          category: catMap.get(it.category_id) || 'Uncategorized',
-          prepTime: it.preparation_time_minutes,
-          availability: (it.availability_status as ItemAvailability) || 'AVAILABLE',
-          image: it.image_url || 'placeholder',
-          image_url: it.image_url || undefined,
-          rating: 5.0,
-          totalOrders: 0,
-          foodType: (it.food_type as any) || 'VEG',
-        }));
+        const mappedDb: MenuItem[] = apiItems.map((it) =>
+          mapBackendMenuItemToFrontend(it, catMap.get(it.category_id) || 'Uncategorized')
+        );
         setMenuItems(mappedDb);
       }
     } catch {
@@ -1420,21 +1460,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ]);
 
       const catMap = new Map((apiCats || []).map((c) => [c.id, c.name]));
-      const mappedDb: MenuItem[] = (apiItems || []).map((it) => ({
-        id: it.id,
-        category_id: it.category_id,
-        name: it.name,
-        description: it.description || '',
-        price: Number(it.base_price),
-        category: catMap.get(it.category_id) || 'Uncategorized',
-        prepTime: it.preparation_time_minutes,
-        availability: (it.availability_status as ItemAvailability) || 'AVAILABLE',
-        image: it.image_url || 'placeholder',
-        image_url: it.image_url || undefined,
-        rating: 5.0,
-        totalOrders: 0,
-        foodType: (it.food_type as any) || 'VEG',
-      }));
+      const mappedDb: MenuItem[] = (apiItems || []).map((it) =>
+        mapBackendMenuItemToFrontend(it, catMap.get(it.category_id) || 'Uncategorized')
+      );
 
       setCategories(
         (apiCats || []).map((c) => ({
@@ -1457,21 +1485,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (payload: MenuItemCreateRequest): Promise<MenuItem> => {
       const res = await apiCreateMenuItem(payload);
       const matchedCategory = categories.find((c) => c.id === res.category_id);
-      const newItem: MenuItem = {
-        id: res.id,
-        category_id: res.category_id,
-        name: res.name,
-        description: res.description || '',
-        price: Number(res.base_price),
-        category: matchedCategory?.name || payload.category_name || 'Main Course',
-        prepTime: res.preparation_time_minutes,
-        availability: (res.availability_status as ItemAvailability) || 'AVAILABLE',
-        image: res.image_url || 'placeholder',
-        image_url: res.image_url || undefined,
-        rating: 5.0,
-        totalOrders: 0,
-        foodType: (res.food_type as any) || 'VEG',
-      };
+      const newItem = mapBackendMenuItemToFrontend(
+        res,
+        matchedCategory?.name || payload.category_name || 'Main Course'
+      );
 
       setMenuItems((prev) => [newItem, ...prev]);
       return newItem;

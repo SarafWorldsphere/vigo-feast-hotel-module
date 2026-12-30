@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
-import { MenuItem, ItemAvailability, Category, Offer } from '@/data/mockData';
+import { MenuItem, MenuItemImage, ItemAvailability, Category, Offer } from '@/data/mockData';
 import { FoodImage } from '@/components/ui/FoodImage';
+import { FoodImageCarousel } from '@/components/ui/FoodImageCarousel';
 import {
   Plus, Search, GripVertical, Eye, EyeOff, Clock, Star, X,
   ChevronUp, ChevronDown, Pencil, Trash2, Check, ImagePlus, Leaf, Drumstick, Egg,
@@ -11,7 +12,8 @@ import {
   MenuItemCreateRequest,
   apiCreateMenuImageUploadUrl,
   apiConfirmMenuImageUpload,
-  apiUpdateMenuItemImage,
+  apiAddMenuItemImage,
+  apiDeleteMenuItemImage,
   uploadFileToPresignedUrl,
   MenuImageContentType,
 } from '@/services/api';
@@ -459,8 +461,13 @@ export function MenuPage() {
                 style={{ animationDelay: `${i * 30}ms` }}
               >
                 <div className="relative h-32 overflow-hidden">
-                  <FoodImage image={item.image_url || item.image} name={item.name} className="w-full h-full" />
-                  <div className="absolute top-2 right-2">
+                  <FoodImageCarousel
+                    images={item.images}
+                    fallbackImage={item.image_url || item.image}
+                    name={item.name}
+                    className="w-full h-full"
+                  />
+                  <div className="absolute top-2 right-2 z-10">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -472,12 +479,12 @@ export function MenuPage() {
                       {updatingAvailabilityId === item.id ? 'Updating…' : avail.label}
                     </button>
                   </div>
-                  <div className="absolute bottom-2 left-2 flex items-center gap-1 bg-black/50 backdrop-blur-sm rounded-full px-2 py-0.5">
+                  <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 bg-black/50 backdrop-blur-sm rounded-full px-2 py-0.5">
                     <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                     <span className="text-xs text-white font-medium">{item.rating}</span>
                   </div>
                   {itemOffers.length > 0 && (
-                    <div className="absolute bottom-2 right-2 flex items-center gap-1 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold text-[10px] px-2 py-0.5 rounded-full shadow-md backdrop-blur-sm">
+                    <div className="absolute bottom-2 right-2 z-10 flex items-center gap-1 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold text-[10px] px-2 py-0.5 rounded-full shadow-md backdrop-blur-sm">
                       <Tag className="w-2.5 h-2.5" />
                       <span>
                         {bestOffer.discountValue > 0
@@ -810,7 +817,7 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
   onSave?: (updates: Partial<MenuItem> | MenuItem) => Promise<void> | void;
   onDelete?: () => void;
 }) {
-  const { createMenuItem, loadCategories, addToast, offers, categories: contextCategories } = useApp();
+  const { updateMenuItem: syncMenuItemInContext, createMenuItem, loadCategories, addToast, offers, categories: contextCategories } = useApp();
   const availableCategories = categories.length > 0 ? categories : contextCategories;
   const itemOffers = item ? offers.filter((off) => doesOfferApplyToItem(item, off, availableCategories)) : [];
   const isAdd = mode === 'add';
@@ -847,7 +854,33 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
   const [prepTime, setPrepTime] = useState(item?.prepTime !== undefined ? String(item.prepTime) : '');
   const [availability, setAvailability] = useState<ItemAvailability>(item?.availability ?? 'AVAILABLE');
   const [category, setCategory] = useState(currentCategoryName);
-  const [image, setImage] = useState(item?.image_url || item?.image || '');
+
+  const MAX_ITEM_IMAGES = 4;
+
+  const initialExistingImages = useMemo<MenuItemImage[]>(() => {
+    if (Array.isArray(item?.images) && item.images.length > 0) {
+      return [...item.images]
+        .filter((img) => Boolean(img?.image_url))
+        .sort((a, b) => a.display_order - b.display_order)
+        .slice(0, MAX_ITEM_IMAGES);
+    }
+    const legacyUrl = item?.image_url || (item?.image && item.image !== 'placeholder' ? item.image : '');
+    if (legacyUrl) {
+      return [{ id: 'legacy', image_url: legacyUrl, display_order: 0, is_primary: true }];
+    }
+    return [];
+  }, [item]);
+
+  type QueuedImageStatus = 'pending' | 'requesting-url' | 'uploading' | 'confirming' | 'confirmed' | 'error';
+  interface QueuedMenuImage {
+    localId: string;
+    file: File;
+    previewUrl: string;
+    status: QueuedImageStatus;
+    progress: number;
+    objectKey: string | null;
+    error?: string;
+  }
 
   useEffect(() => {
     if ((!category || category === 'Uncategorized') && currentCategoryName && currentCategoryName !== 'Uncategorized') {
@@ -894,26 +927,32 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
   const [variants, setVariants] = useState(item?.variants ?? []);
   const [addOnGroups, setAddOnGroups] = useState(item?.addOnGroups ?? []);
 
-  // Amazon S3 Image upload states
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  // Multi-image Amazon S3 upload states (up to 4 images, first-uploaded = cover)
+  const [existingImages, setExistingImages] = useState<MenuItemImage[]>(initialExistingImages);
+  const [queuedImages, setQueuedImages] = useState<QueuedMenuImage[]>([]);
+  const [deletingImageId, setDeletingImageId] = useState<string | null>(null);
   const [fileValidationError, setFileValidationError] = useState<string | null>(null);
   const [uploadStage, setUploadStage] = useState<'idle' | 'requesting-url' | 'uploading' | 'confirming' | 'saving'>('idle');
   const [uploadProgress, setUploadProgress] = useState<number>(0);
-  const [confirmedImageKey, setConfirmedImageKey] = useState<string | null>(null);
+  const [activeUploadIndex, setActiveUploadIndex] = useState<number>(0);
+  const [activeUploadTotal, setActiveUploadTotal] = useState<number>(0);
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const createdBlobUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    const urls = createdBlobUrlsRef.current;
     return () => {
-      if (previewUrl && previewUrl.startsWith('blob:')) {
-        URL.revokeObjectURL(previewUrl);
-      }
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
     };
-  }, [previewUrl]);
+  }, []);
+
+  const totalImagesCount = existingImages.length + queuedImages.length;
+  const remainingImageSlots = Math.max(0, MAX_ITEM_IMAGES - totalImagesCount);
 
   const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
   const ALLOWED_CONTENT_TYPES: MenuImageContentType[] = [
@@ -924,54 +963,111 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
 
   const validateImageFile = (file: File): string | null => {
     if (!ALLOWED_CONTENT_TYPES.includes(file.type as MenuImageContentType)) {
-      return 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.';
+      return `${file.name}: Only JPEG, PNG, and WebP images are allowed.`;
     }
     if (file.size <= 0) {
-      return 'Selected file is empty.';
+      return `${file.name}: Selected file is empty.`;
     }
     if (file.size > MAX_FILE_SIZE_BYTES) {
       const sizeInMb = (file.size / (1024 * 1024)).toFixed(2);
-      return `File size (${sizeInMb} MB) exceeds maximum allowed size of 5 MB.`;
+      return `${file.name} (${sizeInMb} MB) exceeds the 5 MB limit.`;
     }
     return null;
   };
 
-  const handleFileSelect = (file: File) => {
-    const validationErr = validateImageFile(file);
-    if (validationErr) {
-      setFileValidationError(validationErr);
+  const handleFilesSelect = (files: FileList | File[]) => {
+    const incoming = Array.from(files);
+    if (incoming.length === 0) return;
+
+    if (remainingImageSlots <= 0) {
+      setFileValidationError(`Maximum ${MAX_ITEM_IMAGES} images allowed per item.`);
       return;
     }
-    setFileValidationError(null);
-    setError('');
-    if (previewUrl && previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    const objectUrl = URL.createObjectURL(file);
-    setSelectedFile(file);
-    setPreviewUrl(objectUrl);
-    setImage(objectUrl);
-    setConfirmedImageKey(null);
-  };
 
-  const handleRemoveImage = () => {
-    if (previewUrl && previewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(previewUrl);
+    const errors: string[] = [];
+    const nextEntries: QueuedMenuImage[] = [];
+
+    for (const file of incoming) {
+      if (nextEntries.length >= remainingImageSlots) {
+        errors.push(`Only ${MAX_ITEM_IMAGES} images allowed per item; extra files were skipped.`);
+        break;
+      }
+      const validationErr = validateImageFile(file);
+      if (validationErr) {
+        errors.push(validationErr);
+        continue;
+      }
+      const previewUrl = URL.createObjectURL(file);
+      createdBlobUrlsRef.current.add(previewUrl);
+      nextEntries.push({
+        localId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        previewUrl,
+        status: 'pending',
+        progress: 0,
+        objectKey: null,
+      });
     }
-    setSelectedFile(null);
-    setPreviewUrl(null);
-    setImage('');
-    setConfirmedImageKey(null);
-    setFileValidationError(null);
+
+    if (nextEntries.length > 0) {
+      setQueuedImages((prev) => [...prev, ...nextEntries]);
+      setError('');
+    }
+    setFileValidationError(errors.length > 0 ? errors[0] : null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveQueuedImage = (localId: string) => {
+    setQueuedImages((prev) => {
+      const target = prev.find((q) => q.localId === localId);
+      if (target && target.previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(target.previewUrl);
+        createdBlobUrlsRef.current.delete(target.previewUrl);
+      }
+      return prev.filter((q) => q.localId !== localId);
+    });
+    setFileValidationError(null);
+  };
+
+  const handleDeleteExistingImage = async (img: MenuItemImage) => {
+    if (isSubmitting || deletingImageId) return;
+
+    // Legacy single-image fallback entry without a child image UUID
+    if (!item?.id || img.id === 'legacy' || img.id === 'primary') {
+      const nextExisting = existingImages.filter((e) => e.id !== img.id);
+      setExistingImages(nextExisting);
+      return;
+    }
+
+    setDeletingImageId(img.id);
+    setFileValidationError(null);
+    setError('');
+    try {
+      const res = await apiDeleteMenuItemImage(item.id, img.id);
+      const nextExisting = res.item?.images
+        ? [...res.item.images].sort((a, b) => a.display_order - b.display_order)
+        : existingImages.filter((e) => e.id !== img.id);
+
+      setExistingImages(nextExisting);
+      await syncMenuItemInContext(item.id, {
+        images: nextExisting,
+        image: nextExisting[0]?.image_url || 'placeholder',
+        image_url: nextExisting[0]?.image_url,
+      });
+      addToast({ type: 'success', title: 'Photo removed', message: 'Menu item image deleted.' });
+    } catch (err: any) {
+      setError(err?.message || 'Failed to delete menu item image.');
+    } finally {
+      setDeletingImageId(null);
     }
   };
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!isSubmitting) setIsDragging(true);
+    if (!isSubmitting && remainingImageSlots > 0) setIsDragging(true);
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
@@ -985,9 +1081,8 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
     e.stopPropagation();
     setIsDragging(false);
     if (isSubmitting) return;
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      handleFileSelect(file);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleFilesSelect(e.dataTransfer.files);
     }
   };
 
@@ -1031,41 +1126,68 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
     setError('');
     setIsSubmitting(true);
 
-    let activeImageKey = confirmedImageKey;
+    const updateQueuedItem = (
+      localId: string,
+      patch: Partial<QueuedMenuImage>
+    ) => {
+      setQueuedImages((prev) =>
+        prev.map((q) => (q.localId === localId ? { ...q, ...patch } : q))
+      );
+    };
 
     try {
-      // 1. If an image file was selected and not yet confirmed, run S3 presigned URL workflow
-      if (selectedFile && !activeImageKey) {
+      const pendingUploads = queuedImages.filter((q) => !q.objectKey);
+      setActiveUploadTotal(pendingUploads.length);
+      let completedIndex = 0;
+
+      const confirmedEntries: { localId: string; objectKey: string }[] = [];
+      for (const entry of queuedImages) {
+        if (entry.objectKey) {
+          confirmedEntries.push({ localId: entry.localId, objectKey: entry.objectKey });
+          continue;
+        }
+
+        completedIndex += 1;
+        setActiveUploadIndex(completedIndex);
+        setUploadProgress(0);
+
         // Step A: Request Presigned Upload URL from backend
         setUploadStage('requesting-url');
+        updateQueuedItem(entry.localId, { status: 'requesting-url', error: undefined });
         let uploadRes;
         try {
           uploadRes = await apiCreateMenuImageUploadUrl({
-            content_type: selectedFile.type as MenuImageContentType,
-            file_size_bytes: selectedFile.size,
+            content_type: entry.file.type as MenuImageContentType,
+            file_size_bytes: entry.file.size,
           });
         } catch (err: any) {
-          throw new Error(`Failed to generate S3 upload URL: ${err.message || 'Server error'}`);
+          const msg = `Failed to generate S3 upload URL for ${entry.file.name}: ${err.message || 'Server error'}`;
+          updateQueuedItem(entry.localId, { status: 'error', error: msg });
+          throw new Error(msg);
         }
 
-        // Step B: Direct PUT upload to Amazon S3 (no auth headers or cookies)
+        // Step B: Direct PUT upload to Amazon S3
         setUploadStage('uploading');
-        setUploadProgress(0);
+        updateQueuedItem(entry.localId, { status: 'uploading', progress: 0 });
         try {
           await uploadFileToPresignedUrl(
             uploadRes.upload_url,
-            selectedFile,
+            entry.file,
             (pct) => {
               setUploadProgress(pct);
+              updateQueuedItem(entry.localId, { progress: pct });
             },
             uploadRes.content_type
           );
         } catch (err: any) {
-          throw new Error(`Failed to upload image to S3: ${err.message || 'Network error'}`);
+          const msg = `Failed to upload ${entry.file.name} to S3: ${err.message || 'Network error'}`;
+          updateQueuedItem(entry.localId, { status: 'error', error: msg });
+          throw new Error(msg);
         }
 
         // Step C: Confirm upload with backend
         setUploadStage('confirming');
+        updateQueuedItem(entry.localId, { status: 'confirming', progress: 100 });
         try {
           const confirmRes = await apiConfirmMenuImageUpload({
             object_key: uploadRes.object_key,
@@ -1073,10 +1195,16 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
           if (confirmRes.status !== 'CONFIRMED') {
             throw new Error(`Image confirmation reported status '${confirmRes.status}'. Expected 'CONFIRMED'.`);
           }
-          activeImageKey = confirmRes.object_key;
-          setConfirmedImageKey(activeImageKey);
+          updateQueuedItem(entry.localId, {
+            status: 'confirmed',
+            progress: 100,
+            objectKey: confirmRes.object_key,
+          });
+          confirmedEntries.push({ localId: entry.localId, objectKey: confirmRes.object_key });
         } catch (err: any) {
-          throw new Error(`Failed to confirm image upload: ${err.message || 'Verification error'}`);
+          const msg = `Failed to confirm ${entry.file.name}: ${err.message || 'Verification error'}`;
+          updateQueuedItem(entry.localId, { status: 'error', error: msg });
+          throw new Error(msg);
         }
       }
 
@@ -1086,12 +1214,14 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
         (c) => c.name.trim().toLowerCase() === category.trim().toLowerCase()
       );
       if (isAdd) {
+        const confirmedKeys = confirmedEntries.map((c) => c.objectKey);
         const createdItem = await createMenuItem({
           category_id: matchedCat?.id,
           category_name: matchedCat ? undefined : category,
           name: trimmedName,
           description: description.trim() || null,
-          image_key: activeImageKey || undefined,
+          image_key: confirmedKeys[0] || undefined,
+          image_keys: confirmedKeys.length > 0 ? confirmedKeys : undefined,
           base_price: parsedPrice,
           food_type: foodType,
           preparation_time_minutes: parsedPrepTime,
@@ -1105,11 +1235,32 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
           addToast({ type: 'success', title: 'Menu item created', message: createdItem.name });
         }
       } else {
-        let resolvedImageUrl = image && !image.startsWith('blob:') ? image : undefined;
-        if (activeImageKey && item?.id) {
-          const imgRes = await apiUpdateMenuItemImage(item.id, activeImageKey);
-          resolvedImageUrl = imgRes.image_url || resolvedImageUrl;
+        let latestImages: MenuItemImage[] = existingImages;
+        let resolvedCoverUrl: string | undefined = existingImages[0]?.image_url;
+
+        if (confirmedEntries.length > 0 && item?.id) {
+          for (const confirmed of confirmedEntries) {
+            const imgRes = await apiAddMenuItemImage(item.id, confirmed.objectKey);
+            if (Array.isArray(imgRes.images) && imgRes.images.length > 0) {
+              latestImages = [...imgRes.images].sort((a, b) => a.display_order - b.display_order);
+            } else if (imgRes.image_url && latestImages.length === 0) {
+              latestImages = [
+                {
+                  id: confirmed.objectKey,
+                  image_url: imgRes.image_url,
+                  display_order: 0,
+                  is_primary: true,
+                },
+              ];
+            }
+            resolvedCoverUrl = latestImages[0]?.image_url || imgRes.image_url || resolvedCoverUrl;
+
+            // Remove attached item from queue so retries won't duplicate it
+            setQueuedImages((prev) => prev.filter((q) => q.localId !== confirmed.localId));
+          }
+          setExistingImages(latestImages);
         }
+
         if (onSave) {
           await onSave({
             name: trimmedName,
@@ -1119,8 +1270,9 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
             category_id: matchedCat?.id,
             prepTime: parsedPrepTime,
             availability,
-            image: resolvedImageUrl || 'placeholder',
-            image_url: resolvedImageUrl,
+            images: latestImages,
+            image: resolvedCoverUrl || 'placeholder',
+            image_url: resolvedCoverUrl,
             foodType,
             allergens,
             variants,
@@ -1133,6 +1285,8 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
     } finally {
       setIsSubmitting(false);
       setUploadStage('idle');
+      setActiveUploadIndex(0);
+      setActiveUploadTotal(0);
     }
   };
 
@@ -1162,34 +1316,34 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
               </div>
             </div>
           )}
-          {/* Image Upload & Selection Section */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                Item Image <span className="text-[11px] font-normal text-gray-400">(Optional)</span>
-              </label>
-              {(selectedFile || image) && (
-                <button
-                  type="button"
-                  onClick={handleRemoveImage}
-                  disabled={isSubmitting}
-                  className="text-[11px] text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
-                >
-                  Remove image
-                </button>
+          {/* Multi-Image Upload & Gallery Section (max 4, first = cover) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
+                  Item Images <span className="text-[11px] font-normal text-gray-400">(Optional)</span>
+                </label>
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                  {totalImagesCount}/{MAX_ITEM_IMAGES}
+                </span>
+              </div>
+              {totalImagesCount > 0 && (
+                <span className="text-[11px] text-gray-400 dark:text-gray-500 whitespace-nowrap">
+                  1st image = cover
+                </span>
               )}
             </div>
 
-            {/* Hidden native file input */}
+            {/* Hidden multi-file input */}
             <input
               ref={fileInputRef}
               type="file"
+              multiple
               accept="image/jpeg,image/png,image/webp"
               className="hidden"
-              disabled={isSubmitting}
+              disabled={isSubmitting || remainingImageSlots <= 0}
               onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleFileSelect(file);
+                if (e.target.files) handleFilesSelect(e.target.files);
               }}
             />
 
@@ -1197,79 +1351,155 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              className={`flex items-start gap-3.5 p-3 rounded-xl border transition-all ${isDragging
+              className={`p-3 rounded-xl border transition-all space-y-2.5 ${isDragging
                 ? 'border-brand-500 bg-brand-50/50 dark:bg-brand-500/10'
                 : 'border-gray-200 dark:border-gray-800 bg-gray-50/40 dark:bg-gray-850/40'
                 }`}
             >
-              {/* Preview Thumbnail */}
-              <div className="relative w-20 h-20 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center overflow-hidden shrink-0 border border-gray-200 dark:border-gray-700 shadow-inner">
-                {previewUrl ? (
-                  <img src={previewUrl} alt="Preview" className="w-full h-full object-cover" />
-                ) : image ? (
-                  <FoodImage image={image} name={name || 'Item preview'} className="w-full h-full" />
-                ) : (
-                  <ImagePlus className="w-6 h-6 text-gray-300 dark:text-gray-600" />
-                )}
+              {(existingImages.length > 0 || queuedImages.length > 0) ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {/* Saved existing images */}
+                  {existingImages.map((img, idx) => (
+                    <div
+                      key={img.id}
+                      className="relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 group"
+                    >
+                      <FoodImage image={img.image_url} name={`${name || 'Item'} ${idx + 1}`} className="w-full h-full" />
+                      {idx === 0 && (
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-brand-500 text-white text-[9px] font-bold shadow-sm">
+                          Cover
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExistingImage(img)}
+                        disabled={isSubmitting || deletingImageId === img.id}
+                        title="Remove photo"
+                        aria-label={`Remove photo ${idx + 1}`}
+                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 hover:bg-red-600 text-white flex items-center justify-center transition-colors disabled:opacity-50"
+                      >
+                        {deletingImageId === img.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <X className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  ))}
 
-                {/* Upload overlay */}
-                {isSubmitting && uploadStage === 'uploading' && (
-                  <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center text-white p-1">
-                    <Loader2 className="w-4 h-4 animate-spin text-brand-400 mb-0.5" />
-                    <span className="text-[10px] font-bold">{uploadProgress}%</span>
+                  {/* Newly queued local images */}
+                  {queuedImages.map((entry, idx) => {
+                    const isCover = existingImages.length === 0 && idx === 0;
+                    return (
+                      <div
+                        key={entry.localId}
+                        className="relative aspect-square rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
+                      >
+                        <img
+                          src={entry.previewUrl}
+                          alt={entry.file.name}
+                          className="w-full h-full object-cover"
+                        />
+                        {isCover && (
+                          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-brand-500 text-white text-[9px] font-bold shadow-sm">
+                            Cover
+                          </span>
+                        )}
+                        {entry.status === 'confirmed' && (
+                          <span className="absolute bottom-1.5 left-1.5 w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-sm">
+                            <Check className="w-3 h-3" />
+                          </span>
+                        )}
+                        {entry.status === 'error' && (
+                          <span
+                            className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-semibold"
+                            title={entry.error}
+                          >
+                            Retry
+                          </span>
+                        )}
+                        {(entry.status === 'requesting-url' || entry.status === 'uploading' || entry.status === 'confirming') && (
+                          <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center text-white p-1.5">
+                            <Loader2 className="w-4 h-4 animate-spin text-brand-400 mb-0.5" />
+                            <span className="text-[10px] font-bold">
+                              {entry.status === 'uploading' ? `${entry.progress}%` : 'Sync...'}
+                            </span>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveQueuedImage(entry.localId)}
+                          disabled={isSubmitting}
+                          title="Remove queued photo"
+                          aria-label={`Remove ${entry.file.name}`}
+                          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 hover:bg-red-600 text-white flex items-center justify-center transition-colors disabled:opacity-50"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  {/* Add more slot */}
+                  {remainingImageSlots > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isSubmitting}
+                      className="aspect-square rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-brand-500 dark:hover:border-brand-500 bg-white/60 dark:bg-gray-900/40 flex flex-col items-center justify-center gap-1 text-gray-500 dark:text-gray-400 hover:text-brand-600 dark:hover:text-brand-400 transition-colors disabled:opacity-50"
+                    >
+                      <ImagePlus className="w-5 h-5" />
+                      <span className="text-[11px] font-medium">Add Photo</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-col sm:flex-row items-center gap-3 py-2 text-center sm:text-left">
+                  <div className="w-12 h-12 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0 border border-gray-200 dark:border-gray-700">
+                    <ImagePlus className="w-6 h-6 text-gray-400 dark:text-gray-500" />
                   </div>
-                )}
-              </div>
-
-              {/* Action Buttons & Status */}
-              <div className="flex-1 space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
+                      Upload up to {MAX_ITEM_IMAGES} photos for a card carousel
+                    </p>
+                    <p className="text-[11px] text-gray-400 dark:text-gray-500">
+                      Drag & drop or choose JPEG, PNG, WebP (max 5 MB each). First image is the cover.
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isSubmitting}
-                    className="btn-secondary text-xs flex items-center gap-1.5 py-1.5 px-3 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 transition-all disabled:opacity-50"
+                    className="btn-secondary text-xs flex items-center gap-1.5 py-1.5 px-3 shrink-0 hover:border-brand-400 hover:text-brand-600 dark:hover:text-brand-400 transition-all disabled:opacity-50"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    {selectedFile ? 'Change Photo' : 'Upload Photo'}
+                    Upload Photos
                   </button>
-
                 </div>
+              )}
 
-                {/* File info or help text */}
-                {selectedFile ? (
-                  <div className="flex items-center gap-1.5 text-[11px] text-gray-600 dark:text-gray-300 truncate">
-                    <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span className="truncate font-medium" title={selectedFile.name}>{selectedFile.name}</span>
-                    <span className="text-gray-400 dark:text-gray-500 shrink-0">
-                      ({(selectedFile.size / 1024).toFixed(0)} KB)
-                    </span>
-                  </div>
-                ) : image ? (
-                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono truncate" title={image}>
-                    {image.startsWith('blob:') ? 'Local preview' : image}
-                  </p>
-                ) : (
-                  <p className="text-[11px] text-gray-400 dark:text-gray-500">
-                    Drag & drop or choose JPEG, PNG, WebP up to 5 MB
-                  </p>
-                )}
+              {remainingImageSlots > 0 && (existingImages.length > 0 || queuedImages.length > 0) && (
+                <p className="text-[11px] text-gray-400 dark:text-gray-500">
+                  You can add {remainingImageSlots} more {remainingImageSlots === 1 ? 'photo' : 'photos'} (JPEG, PNG, WebP up to 5 MB each).
+                </p>
+              )}
 
-                {/* File validation error */}
-                {fileValidationError && (
-                  <p className="text-[11px] text-red-500 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3 shrink-0" />
-                    {fileValidationError}
-                  </p>
-                )}
-              </div>
+              {/* File validation error */}
+              {fileValidationError && (
+                <p className="text-[11px] text-red-500 flex items-center gap-1">
+                  <AlertCircle className="w-3 h-3 shrink-0" />
+                  <span>{fileValidationError}</span>
+                </p>
+              )}
             </div>
 
             {/* Progress bar during direct S3 PUT */}
             {isSubmitting && uploadStage === 'uploading' && (
               <div className="space-y-1 pt-1">
                 <div className="flex items-center justify-between text-[11px] text-gray-500">
-                  <span>Uploading directly to Amazon S3...</span>
+                  <span>
+                    Uploading photo {activeUploadIndex} of {activeUploadTotal} to Amazon S3...
+                  </span>
                   <span className="font-semibold text-brand-600 dark:text-brand-400">{uploadProgress}%</span>
                 </div>
                 <div className="w-full h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
@@ -1286,8 +1516,8 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
               <div className="flex items-center gap-2 p-2 bg-brand-50 dark:bg-brand-500/10 text-brand-700 dark:text-brand-300 rounded-lg text-xs">
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-brand-500" />
                 <span>
-                  {uploadStage === 'requesting-url' && 'Requesting Amazon S3 upload authorization...'}
-                  {uploadStage === 'confirming' && 'Verifying uploaded image with server...'}
+                  {uploadStage === 'requesting-url' && `Requesting S3 upload URL (${activeUploadIndex}/${activeUploadTotal})...`}
+                  {uploadStage === 'confirming' && `Verifying uploaded image (${activeUploadIndex}/${activeUploadTotal})...`}
                   {uploadStage === 'saving' && 'Saving menu item to database...'}
                 </span>
               </div>
@@ -1628,7 +1858,7 @@ function ItemEditorModal({ item, mode, defaultCategory, categories = [], onClose
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span>
                   {uploadStage === 'uploading'
-                    ? `Uploading (${uploadProgress}%)...`
+                    ? `Uploading ${activeUploadIndex}/${activeUploadTotal} (${uploadProgress}%)...`
                     : uploadStage === 'confirming'
                       ? 'Confirming...'
                       : uploadStage === 'requesting-url'
