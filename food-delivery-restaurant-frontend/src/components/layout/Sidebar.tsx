@@ -1,9 +1,10 @@
 import { useApp, Page } from '@/context/AppContext';
 import {
   LayoutDashboard, ShoppingBag, UtensilsCrossed, Truck, Wallet, RotateCcw,
-  BarChart3, Tag, Star, Bell, Settings, ChefHat, Moon, Sun,
+  BarChart3, Tag, Star, Bell, Settings, Moon, Sun,
   MoreHorizontal, LogOut,
 } from 'lucide-react';
+import { VigoLeafLogo } from '@/components/auth/AuthShowcaseShell';
 import { useState } from 'react';
 
 const navItems: { id: Page; label: string; icon: typeof LayoutDashboard; enabled: boolean }[] = [
@@ -35,9 +36,7 @@ export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavig
     <aside className={`h-full flex flex-col bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 ${collapsed ? 'w-20' : 'w-64'} transition-all duration-300`}>
       {/* Logo */}
       <div className="h-16 flex items-center gap-3 px-5 border-b border-gray-200 dark:border-gray-800 shrink-0">
-        <div className="w-10 h-10 rounded-xl bg-brand-500 flex items-center justify-center shrink-0">
-          <ChefHat className="w-6 h-6 text-white" />
-        </div>
+        <VigoLeafLogo className="w-10 h-10" />
         {!collapsed && (
           <div className="overflow-hidden">
             <p className="font-bold text-sm text-gray-900 dark:text-white leading-tight">VIGO FEAST</p>

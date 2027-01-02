@@ -4,6 +4,7 @@ import { useDashboard } from '@/hooks/useDashboard';
 import { CountUp } from '@/components/ui/CountUp';
 import { PageSkeleton } from '@/components/ui/Skeletons';
 import { FoodImage } from '@/components/ui/FoodImage';
+import { WebPushPromptBanner } from '@/components/notifications/WebPushPromptBanner';
 import {
   ShoppingBag, IndianRupee, Star, Clock, TrendingUp, TrendingDown,
   CheckCircle2, XCircle, AlertTriangle, Info, CheckCircle, ArrowUpRight, Bell, X,
@@ -230,6 +231,7 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-5 animate-fade-in min-w-0">
+      <WebPushPromptBanner />
       {/* Registration Approved Celebration Banner */}
       {registrationStatus === 'APPROVED' && showApprovedBanner && (
         <div className="card p-4 flex items-start sm:items-center justify-between gap-3 bg-gradient-to-r from-emerald-50 via-emerald-50/50 to-white dark:from-emerald-950/40 dark:via-emerald-900/20 dark:to-gray-900 border-emerald-200/80 dark:border-emerald-800/60 shadow-sm animate-slide-up">

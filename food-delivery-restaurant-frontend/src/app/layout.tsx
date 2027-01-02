@@ -5,8 +5,11 @@ import { AppProvider } from '@/context/AppContext';
 export const metadata: Metadata = {
   title: 'Vigo Feast Partner - Food Delivery Restaurant Platform',
   description: 'Manage incoming orders, restaurant profile, cuisines, settlements, and analytics.',
+  manifest: '/manifest.json',
   icons: {
-    icon: '/favicon.ico',
+    icon: '/icons/icon-192x192.png?v=2',
+    shortcut: '/icons/icon-192x192.png?v=2',
+    apple: '/icons/icon-192x192.png?v=2',
   },
 };
 

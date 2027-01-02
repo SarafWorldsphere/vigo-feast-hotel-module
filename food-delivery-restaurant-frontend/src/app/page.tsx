@@ -22,6 +22,7 @@ import { RegisterPage } from '@/views/RegisterPage';
 import { StatusScreenPage } from '@/views/StatusScreenPage';
 import { RefundModal } from '@/components/refunds/RefundModal';
 import { RefundDrawer } from '@/components/refunds/RefundDrawer';
+import { FeastLoader } from '@/components/ui/FeastLoader';
 import { BarChart3, Tag, Star, Bell, RotateCcw } from 'lucide-react';
 
 const pageTitles: Record<string, { title: string; subtitle: string }> = {
@@ -76,12 +77,7 @@ export default function HomePage() {
   }, []);
 
   if (!mounted || isAuthLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col items-center justify-center gap-3">
-        <div className="w-10 h-10 border-3 border-brand-500 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-medium text-gray-400 dark:text-gray-500">Checking partner session...</p>
-      </div>
-    );
+    return <FeastLoader message="Checking partner session..." />;
   }
 
   // Status Gating & Auth Routing (lightweight pages, no sidebar/topbar shell)

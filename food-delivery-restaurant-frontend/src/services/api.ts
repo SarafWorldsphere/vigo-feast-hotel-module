@@ -2547,5 +2547,126 @@ export async function apiUpdateMenuItemImage(
   );
 }
 
+// ==================================================
+// WEB PUSH NOTIFICATIONS
+// ==================================================
+
+export interface VapidPublicKeyResponse {
+  public_key: string;
+}
+
+export interface WebPushSubscribePayload {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  device_info?: string;
+  browser_info?: string;
+}
+
+export interface WebPushSubscribeResponse {
+  subscription_id: string;
+  is_active: boolean;
+  message: string;
+}
+
+export interface WebPushUnsubscribeResponse {
+  deactivated_count: number;
+  message: string;
+}
+
+export interface WebPushSubscriptionItem {
+  id: string;
+  device_info: string | null;
+  browser_info: string | null;
+  is_active: boolean;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface WebPushSubscriptionStatusResponse {
+  subscribed: boolean;
+  active_count: number;
+  endpoint_active: boolean | null;
+  subscriptions: WebPushSubscriptionItem[];
+}
+
+export interface WebPushPreferences {
+  order_updates: boolean;
+  delivery_updates: boolean;
+  promotional_offers: boolean;
+  operational_alerts: boolean;
+}
+
+export async function apiGetVapidPublicKey(): Promise<VapidPublicKeyResponse> {
+  return request<VapidPublicKeyResponse>(
+    '/api/v1/notifications/vapid-public-key',
+    {
+      method: 'GET',
+      cache: 'no-store',
+    }
+  );
+}
+
+export async function apiSubscribeWebPush(
+  payload: WebPushSubscribePayload
+): Promise<WebPushSubscribeResponse> {
+  return request<WebPushSubscribeResponse>(
+    '/api/v1/notifications/subscribe',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function apiUnsubscribeWebPush(
+  endpoint: string
+): Promise<WebPushUnsubscribeResponse> {
+  return request<WebPushUnsubscribeResponse>(
+    '/api/v1/notifications/unsubscribe',
+    {
+      method: 'DELETE',
+      body: JSON.stringify({ endpoint }),
+    }
+  );
+}
+
+export async function apiGetPushSubscriptionStatus(
+  endpoint?: string
+): Promise<WebPushSubscriptionStatusResponse> {
+  const qs = endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : '';
+  return request<WebPushSubscriptionStatusResponse>(
+    `/api/v1/notifications/subscription-status${qs}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+    }
+  );
+}
+
+export async function apiGetPushPreferences(): Promise<WebPushPreferences> {
+  return request<WebPushPreferences>(
+    '/api/v1/notifications/preferences',
+    {
+      method: 'GET',
+      cache: 'no-store',
+    }
+  );
+}
+
+export async function apiUpdatePushPreferences(
+  payload: Partial<WebPushPreferences>
+): Promise<WebPushPreferences> {
+  return request<WebPushPreferences>(
+    '/api/v1/notifications/preferences',
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 
 

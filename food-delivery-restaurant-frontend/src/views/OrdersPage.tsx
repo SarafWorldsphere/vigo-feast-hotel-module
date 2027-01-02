@@ -21,6 +21,15 @@ const tabConfig: { id: OrderTab; label: string; statuses: OrderStatus[] }[] = [
 
 const LIFECYCLE_TABS: OrderTab[] = ['NEW', 'ACCEPTED', 'PREPARING', 'READY', 'PICKED_UP'];
 const TERMINAL_TABS: OrderTab[] = ['COMPLETED', 'REJECTED', 'CANCELLED'];
+const LAST_24_HOURS_MS = 24 * 60 * 60 * 1000;
+
+function isWithinLast24Hours(dateStr?: string | null): boolean {
+  if (!dateStr) return false;
+  const ts = new Date(dateStr.trim()).getTime();
+  if (isNaN(ts)) return false;
+  const diff = Date.now() - ts;
+  return diff >= -60_000 && diff <= LAST_24_HOURS_MS;
+}
 
 function isToday(dateStr?: string | null): boolean {
   if (!dateStr) return false;
@@ -37,6 +46,16 @@ function isToday(dateStr?: string | null): boolean {
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate()
   );
+}
+
+function matchesTabOrder(order: Order, tabId: OrderTab, statuses: OrderStatus[]): boolean {
+  if (!statuses.includes(order.status)) return false;
+  // Terminal tabs (Completed, Rejected, Cancelled): show rolling past 24h based on completion/update time
+  if (TERMINAL_TABS.includes(tabId)) {
+    return isWithinLast24Hours(order.updatedAt || order.placedAt);
+  }
+  // Active lifecycle orders: created on the current day
+  return isToday(order.placedAt);
 }
 
 export function OrdersPage() {
@@ -65,20 +84,7 @@ export function OrdersPage() {
     const tab = tabConfig.find(t => t.id === activeTab);
     if (!tab) return [];
 
-    return orders.filter(o => {
-      if (!tab.statuses.includes(o.status)) return false;
-      // Completed, rejected, or cancelled tabs: show only today's completed/rejected/cancelled orders
-      if (TERMINAL_TABS.includes(activeTab)) {
-        if (!isToday(o.updatedAt) && !isToday(o.placedAt)) return false;
-        const placedMs = new Date(o.placedAt).getTime();
-        if (!isNaN(placedMs) && Date.now() - placedMs > 24 * 60 * 60 * 1000) {
-          return false;
-        }
-        return true;
-      }
-      // Active lifecycle orders: must have been created on the current day
-      return isToday(o.placedAt);
-    });
+    return orders.filter(o => matchesTabOrder(o, activeTab, tab.statuses));
   }, [orders, activeTab, isOffline]);
 
   const tabCounts = useMemo(() => {
@@ -87,18 +93,7 @@ export function OrdersPage() {
       if (isOffline && LIFECYCLE_TABS.includes(t.id)) {
         counts[t.id] = 0;
       } else {
-        counts[t.id] = orders.filter(o => {
-          if (!t.statuses.includes(o.status)) return false;
-          if (TERMINAL_TABS.includes(t.id)) {
-            if (!isToday(o.updatedAt) && !isToday(o.placedAt)) return false;
-            const placedMs = new Date(o.placedAt).getTime();
-            if (!isNaN(placedMs) && Date.now() - placedMs > 24 * 60 * 60 * 1000) {
-              return false;
-            }
-            return true;
-          }
-          return isToday(o.placedAt);
-        }).length;
+        counts[t.id] = orders.filter(o => matchesTabOrder(o, t.id, t.statuses)).length;
       }
     });
     return counts;

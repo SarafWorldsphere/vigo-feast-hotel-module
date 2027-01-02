@@ -1,7 +1,8 @@
 import { useApp } from '@/context/AppContext';
-import { ChefHat, AlertCircle, ArrowLeft, RefreshCw, FileText } from 'lucide-react';
+import { AlertCircle, ArrowLeft, RefreshCw, FileText } from 'lucide-react';
 import { RegistrationStatus } from '@/services/api';
 import { AnimatedCheckmark, ConfettiBurst } from '@/components/ui/SuccessAnimation';
+import { VigoLeafLogo } from '@/components/auth/AuthShowcaseShell';
 
 export function StatusScreenPage() {
   const {
@@ -37,9 +38,7 @@ export function StatusScreenPage() {
       <div className="relative w-full max-w-md animate-slide-up">
         {/* Brand logo */}
         <div className="flex flex-col items-center mb-6 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-brand-500 flex items-center justify-center shadow-elevated mb-3">
-            <ChefHat className="w-9 h-9 text-white" />
-          </div>
+          <VigoLeafLogo className="w-16 h-16 mb-3" />
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">VIGO FEAST</h1>
           <p className="text-sm text-gray-400 dark:text-gray-500 mt-0.5">Partner Onboarding Status</p>
         </div>

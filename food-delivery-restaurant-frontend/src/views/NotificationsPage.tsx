@@ -7,6 +7,7 @@ import {
   NotificationType,
 } from '@/data/mockData';
 import { PageSkeleton } from '@/components/ui/Skeletons';
+import { WebPushSettings } from '@/components/notifications/WebPushSettings';
 import {
   ShoppingBag,
   Bike,
@@ -194,6 +195,7 @@ export function NotificationsPage() {
 
   return (
     <div className="animate-fade-in space-y-4">
+      <WebPushSettings />
       {/* Header controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full scrollbar-thin">

@@ -70,6 +70,7 @@ export type {
 
 
 import { PageSkeleton } from '@/components/ui/Skeletons';
+import { WebPushSettings } from '@/components/notifications/WebPushSettings';
 import {
   Store, Clock, Wifi, User, Wallet, Check, X, Star, UploadCloud, Image as ImageIcon,
   Eye, EyeOff, ShieldCheck, ShieldAlert, Building2, MapPin, Phone, Mail, Lock, Loader2,
@@ -2426,6 +2427,8 @@ function AccountTab({
           </div>
         </div>
       </div>
+
+      <WebPushSettings />
 
       {/* Change password */}
       <div className="card p-5 space-y-4">

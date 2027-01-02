@@ -46,6 +46,22 @@ from app.schemas.order import (
 )
 from app.services.order import create_customer_order
 from app.services.realtime_publisher import notify_order_status_change, publish_to_order, publish_to_restaurant
+from app.services.web_push import send_push_to_customer, send_push_to_restaurant
+
+
+def _dispatch_customer_status_push(db: Session, order: Order, event_name: str) -> None:
+    """Send post-commit customer Web Push for restaurant order status transitions."""
+    if not order.customer_id:
+        return
+    order_ref = getattr(order, "order_number", None) or f"ORD-{str(order.order_id)[:8]}"
+    send_push_to_customer(
+        customer_id=order.customer_id,
+        event_name=event_name,
+        order_id=str(order.order_id),
+        dedup_key=f"{event_name}:{order.order_id}",
+        extra_data={"order_number": order_ref},
+        db=db,
+    )
 from app.services.restaurant_hours import get_restaurant_availability
 from app.services.rider_tracking import get_restaurant_rider_tracking
 
@@ -352,6 +368,29 @@ def create_order(
     except Exception as exc:
         print(f"RealtimeGateway warning: could not publish order_placed for order {order.order_id}: {exc}")
 
+    try:
+        order_ref = getattr(order, "order_number", None) or f"ORD-{str(order.order_id)[:8]}"
+        if order.restaurant_id:
+            send_push_to_restaurant(
+                restaurant_id=order.restaurant_id,
+                event_name="NEW_ORDER",
+                order_id=str(order.order_id),
+                dedup_key=f"NEW_ORDER:{order.order_id}",
+                extra_data={"order_number": order_ref},
+                db=db,
+            )
+        if order.customer_id:
+            send_push_to_customer(
+                customer_id=order.customer_id,
+                event_name="ORDER_PLACED",
+                order_id=str(order.order_id),
+                dedup_key=f"ORDER_PLACED:{order.order_id}",
+                extra_data={"order_number": order_ref},
+                db=db,
+            )
+    except Exception as exc:
+        print(f"WebPush warning: could not send NEW_ORDER/ORDER_PLACED for order {order.order_id}: {exc}")
+
     return OrderResponse(
         order_id=order.order_id,
         customer_id=order.customer_id,
@@ -389,7 +428,7 @@ def get_restaurant_orders(
         return OrderListResponse(orders=[], total=0)
 
     avail = get_restaurant_availability(db, restaurant.id)
-    today_start, tomorrow_start = _get_today_range()
+    cutoff_24h = datetime.now(timezone.utc) - timedelta(hours=24)
 
     active_statuses = [
         "ORDERED",
@@ -408,50 +447,42 @@ def get_restaurant_orders(
         "REFUNDED",
     ]
 
-    # Completed, rejected, and cancelled orders must belong to today's date
-    terminal_today_filter = and_(
+    # Completed, rejected, and cancelled orders from the past 24 hours (rolling window)
+    terminal_recent_filter = and_(
         Order.order_status.in_(terminal_statuses),
         or_(
+            Order.updated_at >= cutoff_24h,
             and_(
-                Order.updated_at >= today_start,
-                Order.updated_at < tomorrow_start,
-                Order.created_at >= today_start - timedelta(hours=24),
-            ),
-            and_(
-                Order.created_at >= today_start,
-                Order.created_at < tomorrow_start,
-            ),
-            and_(
-                Order.last_updated_date == today_start.date(),
-                Order.created_at >= today_start - timedelta(hours=24),
+                Order.updated_at.is_(None),
+                Order.created_at >= cutoff_24h,
             ),
         ),
     )
 
     if avail["status"] == "OFFLINE":
         # When restaurant is offline (not open today), there are no orders in the active lifecycle.
-        # Only return today's completed, rejected, and cancelled orders.
+        # Only return completed, rejected, and cancelled orders from the past 24 hours.
         orders = (
             db.query(Order)
             .filter(
                 Order.restaurant_id == restaurant.id,
                 Order.is_deleted.is_(False),
-                terminal_today_filter,
+                terminal_recent_filter,
             )
             .order_by(Order.created_at.desc())
             .all()
         )
     else:
         # ONLINE or PAUSED:
-        # 1. Active lifecycle orders created on current day
-        # 2. Terminal orders completed/rejected/cancelled on current day
+        # 1. Active lifecycle orders
+        # 2. Terminal orders completed/rejected/cancelled within the past 24 hours
         active_today_filter = Order.order_status.in_(active_statuses)
         orders = (
             db.query(Order)
             .filter(
                 Order.restaurant_id == restaurant.id,
                 Order.is_deleted.is_(False),
-                or_(active_today_filter, terminal_today_filter),
+                or_(active_today_filter, terminal_recent_filter),
             )
             .order_by(Order.created_at.desc())
             .all()
@@ -672,6 +703,8 @@ def accept_order(
         order_number=getattr(order, "order_number", None) or f"ORD-{str(order.order_id)[:8]}",
     )
 
+    _dispatch_customer_status_push(db, order, "ORDER_ACCEPTED")
+
     return get_restaurant_order(
         order_id=order_id,
         db=db,
@@ -747,6 +780,8 @@ def reject_order(
         order_number=getattr(order, "order_number", None) or f"ORD-{str(order.order_id)[:8]}",
     )
 
+    _dispatch_customer_status_push(db, order, "ORDER_REJECTED")
+
     return get_restaurant_order(order_id, db, owner)
 
 
@@ -821,6 +856,8 @@ def mark_order_preparing(
         order_number=getattr(order, "order_number", None) or f"ORD-{str(order.order_id)[:8]}",
     )
 
+    _dispatch_customer_status_push(db, order, "PREPARING")
+
     return get_restaurant_order(order_id, db, owner)
 
 
@@ -894,6 +931,8 @@ def mark_order_ready(
         message="Your order is packed and ready for delivery partner pickup!",
         order_number=getattr(order, "order_number", None) or f"ORD-{str(order.order_id)[:8]}",
     )
+
+    _dispatch_customer_status_push(db, order, "READY_FOR_PICKUP")
 
     return get_restaurant_order(order_id, db, owner)
 

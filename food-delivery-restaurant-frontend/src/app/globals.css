@@ -92,3 +92,146 @@
 .theme-transition * {
   transition: background-color 0.2s, border-color 0.2s, color 0.2s;
 }
+
+/* VIGO Feast Dancing Banana-Leaf Character Loader Animations */
+@keyframes vigoLeafDance {
+  0%, 100% {
+    transform: translateY(0px) rotate(-3deg) scale(1, 1);
+  }
+  25% {
+    transform: translateY(-10px) rotate(2deg) scale(0.98, 1.03);
+  }
+  50% {
+    transform: translateY(0px) rotate(3deg) scale(1.02, 0.98);
+  }
+  75% {
+    transform: translateY(-8px) rotate(-2deg) scale(0.98, 1.03);
+  }
+}
+
+@keyframes vigoShadowPulse {
+  0%, 50%, 100% {
+    transform: scaleX(1);
+    opacity: 0.2;
+  }
+  25%, 75% {
+    transform: scaleX(0.75);
+    opacity: 0.1;
+  }
+}
+
+@keyframes vigoArmWaveLeft {
+  0%, 100% {
+    transform: rotate(10deg);
+  }
+  50% {
+    transform: rotate(-22deg);
+  }
+}
+
+@keyframes vigoArmWaveRight {
+  0%, 100% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+@keyframes vigoStepLeft {
+  0%, 50%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-7px) rotate(-10deg);
+  }
+}
+
+@keyframes vigoStepRight {
+  0%, 50%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  75% {
+    transform: translateY(-7px) rotate(10deg);
+  }
+}
+
+@keyframes vigoTwinkle {
+  0%, 100% {
+    transform: scale(0.6) rotate(0deg);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.18) rotate(20deg);
+    opacity: 1;
+  }
+}
+
+@keyframes vigoSteamFloat {
+  0%, 100% {
+    transform: translateY(2px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-6px);
+    opacity: 0.9;
+  }
+}
+
+.vigo-leaf-dance {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: vigoLeafDance 1.35s ease-in-out infinite;
+}
+
+.vigo-shadow-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vigoShadowPulse 1.35s ease-in-out infinite;
+}
+
+.vigo-arm-left {
+  transform-box: fill-box;
+  transform-origin: 90% 25%;
+  animation: vigoArmWaveLeft 0.68s ease-in-out infinite;
+}
+
+.vigo-arm-right {
+  transform-box: fill-box;
+  transform-origin: 10% 80%;
+  animation: vigoArmWaveRight 0.68s ease-in-out infinite;
+}
+
+.vigo-leg-left {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: vigoStepLeft 1.35s ease-in-out infinite;
+}
+
+.vigo-leg-right {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: vigoStepRight 1.35s ease-in-out infinite;
+}
+
+.vigo-twinkle-1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vigoTwinkle 1.6s ease-in-out infinite;
+}
+
+.vigo-twinkle-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vigoTwinkle 1.6s ease-in-out 0.55s infinite;
+}
+
+.vigo-twinkle-3 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vigoTwinkle 1.6s ease-in-out 1.1s infinite;
+}
+
+.vigo-steam-float {
+  animation: vigoSteamFloat 1.8s ease-in-out infinite;
+}

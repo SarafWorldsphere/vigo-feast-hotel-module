@@ -11,3 +11,4 @@ boto3
 tzdata
 razorpay
 requests
+pywebpush==2.5.0

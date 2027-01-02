@@ -9,6 +9,7 @@ import {
 } from '@/data/mockData';
 import type { Order } from '@/types/order';
 import { Delivery, DeliveryStage } from '@/types/delivery';
+import { syncExistingPushSubscription, unsubscribeFromWebPush } from '@/lib/webPush';
 import {
   RegistrationStatus,
   RegistrationStatusResponse,
@@ -1008,6 +1009,70 @@ export function AppProvider({ children }: { children: ReactNode }) {
     addToast,
   ]);
 
+  // Synchronize granted Web Push subscriptions and handle SW navigation messages
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!isAuthenticated || registrationStatus !== 'APPROVED') return;
+
+    void syncExistingPushSubscription();
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedPage = params.get('page');
+    const requestedOrderId = params.get('order_id');
+    const validPages: Page[] = [
+      'dashboard',
+      'orders',
+      'menu',
+      'delivery',
+      'earnings',
+      'refunds',
+      'analytics',
+      'offers',
+      'reviews',
+      'notifications',
+      'settings',
+    ];
+    if (requestedPage && validPages.includes(requestedPage as Page)) {
+      setCurrentPage(requestedPage as Page);
+      if (requestedOrderId) {
+        setSelectedOrderId(requestedOrderId);
+      }
+      params.delete('page');
+      params.delete('order_id');
+      const remaining = params.toString();
+      const nextUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+
+    if (!('serviceWorker' in navigator)) return;
+
+    const handleSwMessage = (event: MessageEvent) => {
+      const payload = event.data as {
+        type?: string;
+        page?: string;
+        orderId?: string | null;
+      } | null;
+      if (!payload?.type) return;
+
+      if (payload.type === 'PUSH_SUBSCRIPTION_CHANGED') {
+        void syncExistingPushSubscription();
+        return;
+      }
+
+      if (payload.type === 'PUSH_NAVIGATE' && payload.page && validPages.includes(payload.page as Page)) {
+        setCurrentPage(payload.page as Page);
+        if (payload.orderId) {
+          setSelectedOrderId(payload.orderId);
+        }
+      }
+    };
+
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, [isAuthenticated, registrationStatus]);
+
   // Silent token refresh using backend /api/v1/auth/refresh
   const refreshToken = useCallback(async () => {
     try {
@@ -1134,6 +1199,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Step 3: Logout attached to POST /api/v1/auth/logout
   const logout = useCallback(async () => {
+    // Unsubscribe active browser push token before revoking auth credentials
+    await Promise.race([
+      unsubscribeFromWebPush().catch(() => false),
+      new Promise<void>((resolve) => setTimeout(resolve, 600)),
+    ]);
+
     // Optimistic UI clear - immediately return to login view
     if (typeof window !== 'undefined') {
       sessionStorage.removeItem('nfd_dashboard_entered');

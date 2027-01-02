@@ -1,3 +1,5 @@
+import { FeastLoader } from '@/components/ui/FeastLoader';
+
 export function SkeletonCard() {
   return (
     <div className="card p-5">
@@ -36,14 +38,11 @@ export function SkeletonChart() {
 
 export function PageSkeleton() {
   return (
-    <div className="space-y-4 animate-fade-in">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)}
-      </div>
-      <SkeletonChart />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {Array.from({ length: 4 }).map((_, i) => <SkeletonRow key={i} />)}
-      </div>
-    </div>
+    <FeastLoader
+      fullScreen={false}
+      transparent
+      message="Loading kitchen data..."
+      submessage="Fresh updates on the way"
+    />
   );
 }

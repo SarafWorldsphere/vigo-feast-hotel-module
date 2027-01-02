@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useApp } from '@/context/AppContext';
+import { AuthShowcaseShell } from '@/components/auth/AuthShowcaseShell';
 import {
-  ChefHat,
   Check,
   ArrowLeft,
   ArrowRight,
@@ -541,56 +541,46 @@ export function RegisterPage() {
     .map((c) => c.name);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950 px-4 py-8 relative overflow-hidden">
-      {/* Background decoration */}
-      <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-brand-500/5 blur-3xl" />
-        <div className="absolute -bottom-32 -left-32 w-96 h-96 rounded-full bg-brand-500/5 blur-3xl" />
-      </div>
-
-      {/* Dark mode button */}
-      <button
-        onClick={toggleDarkMode}
-        className="absolute top-4 right-4 btn-ghost p-2 z-10"
-        aria-label="Toggle theme"
-      >
-        {darkMode ? '☀️' : '🌙'}
-      </button>
-
-      <div className="relative w-full max-w-xl animate-slide-up flex flex-col max-h-[calc(100vh-4rem)]">
-        {/* Header with Vigo Feast logo mark */}
-        <div className="flex flex-col items-center mb-4 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-brand-500 flex items-center justify-center shadow-elevated mb-2">
-            <ChefHat className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-white">Restaurant Registration Wizard</h1>
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
-            Step {step + 1} of {steps.length}: {steps[step].label}
-          </p>
-        </div>
-
-        {/* Logged-In Owner Read-Only Identity Summary Chip (decoupled from wizard form) */}
-        <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 shadow-sm mb-4">
+    <AuthShowcaseShell
+      title="Restaurant Registration"
+      subtitle={`Step ${step + 1} of ${steps.length}: ${steps[step].label}`}
+      wideForm
+      footer={
+        <p className="text-center text-sm text-gray-600 dark:text-gray-400">
+          Already have an account?{' '}
+          <button
+            type="button"
+            onClick={() => setAuthView('login')}
+            className="font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+          >
+            Login
+          </button>
+        </p>
+      }
+    >
+      <div className="flex flex-col max-h-[65vh] lg:max-h-[470px]">
+        {/* Logged-In Owner Read-Only Identity Summary Chip */}
+        <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#fdf9f0] dark:bg-gray-800/60 border border-amber-200/70 dark:border-gray-700 mb-4 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-full bg-brand-500 text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-sm">
               {owner?.name ? owner.name.charAt(0).toUpperCase() : 'O'}
             </div>
             <div className="min-w-0">
               <span className="text-xs font-semibold text-gray-900 dark:text-white truncate block">
-                {owner?.name || 'Rahul Sharma'}
+                {owner?.name || 'Owner'}
               </span>
-              <span className="text-[11px] text-gray-400 dark:text-gray-500 truncate block">
-                {owner?.email || 'owner@restaurant.com'} • {owner?.phone || '+91 98765 43210'}
+              <span className="text-[11px] text-gray-500 dark:text-gray-400 truncate block">
+                {owner?.email || ''} {owner?.phone ? `• ${owner.phone}` : ''}
               </span>
             </div>
           </div>
-          <span className="badge bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] shrink-0 font-medium">
-            <UserCheck className="w-3 h-3 text-emerald-500" /> Owner Verified
+          <span className="badge bg-emerald-50 dark:bg-emerald-500/10 text-[#0b6b3a] dark:text-emerald-400 text-[10px] shrink-0 font-semibold">
+            <UserCheck className="w-3 h-3 text-[#0b6b3a] dark:text-emerald-400" /> Verified
           </span>
         </div>
 
         {/* 5-Step Stepper Header */}
-        <div className="mb-4">
+        <div className="mb-3 shrink-0">
           <div className="flex items-center justify-between">
             {steps.map((s, i) => {
               const Icon = s.icon;
@@ -599,13 +589,13 @@ export function RegisterPage() {
               const isLast = i === steps.length - 1;
               return (
                 <div key={s.id} className="flex items-center flex-1 last:flex-none">
-                  <div className="flex flex-col items-center gap-1.5">
+                  <div className="flex flex-col items-center gap-1">
                     <button
                       type="button"
                       onClick={() => {
                         if (i < step) setStep(i);
                       }}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center transition-all duration-300 ${
+                      className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${
                         isDone
                           ? 'bg-emerald-500 text-white cursor-pointer hover:bg-emerald-600'
                           : isCurrent
@@ -618,7 +608,7 @@ export function RegisterPage() {
                     <span
                       className={`text-[10px] font-medium hidden sm:block ${
                         isCurrent
-                          ? 'text-gray-900 dark:text-white font-semibold'
+                          ? 'text-brand-600 dark:text-brand-400 font-semibold'
                           : isDone
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-gray-400 dark:text-gray-500'
@@ -629,7 +619,7 @@ export function RegisterPage() {
                   </div>
                   {!isLast && (
                     <div
-                      className={`flex-1 h-0.5 mx-1.5 sm:mx-2 mb-4 transition-all duration-300 ${
+                      className={`flex-1 h-0.5 mx-1 sm:mx-2 mb-3 sm:mb-4 transition-all duration-300 ${
                         i < step ? 'bg-emerald-500' : 'bg-gray-200 dark:bg-gray-800'
                       }`}
                     />
@@ -641,8 +631,8 @@ export function RegisterPage() {
         </div>
 
         {/* Wizard Form Card */}
-        <div className="card flex flex-col overflow-hidden flex-1 min-h-0">
-          <div ref={scrollRef} className="flex-1 overflow-y-auto p-5">
+        <div className="rounded-2xl border border-gray-200/80 dark:border-gray-800 bg-white dark:bg-gray-900 flex flex-col overflow-hidden flex-1 min-h-0">
+          <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 sm:p-5">
             {/* Step 0: Restaurant Details (Starts directly here) */}
             {step === 0 && (
               <div className="space-y-4 animate-fade-in">
@@ -1029,23 +1019,8 @@ export function RegisterPage() {
             )}
           </div>
         </div>
-
-        <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-4">
-          Already have an account?{' '}
-          <button
-            onClick={() => setAuthView('login')}
-            className="font-semibold text-brand-600 dark:text-brand-400 hover:underline"
-          >
-            Login
-          </button>
-        </p>
-
-        {/* Powered by footer */}
-        <p className="text-center text-xs text-gray-400 dark:text-gray-500 mt-6 pb-4 tracking-wide">
-          Powered by Saraf Worldsphere AI services
-        </p>
       </div>
-    </div>
+    </AuthShowcaseShell>
   );
 }
 

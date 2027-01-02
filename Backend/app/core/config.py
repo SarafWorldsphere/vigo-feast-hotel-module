@@ -19,3 +19,8 @@ AWS_S3_PUBLIC_BASE_URL = (
 S3_PRESIGNED_URL_EXPIRE_SECONDS = int(
     os.getenv("S3_PRESIGNED_URL_EXPIRE_SECONDS", "300")
 )
+
+VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
+VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "mailto:support@vigofeast.swais.in").strip()
+INTERNAL_PUSH_SECRET = os.getenv("INTERNAL_PUSH_SECRET", "").strip()
